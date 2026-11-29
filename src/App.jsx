@@ -2870,21 +2870,113 @@ function GoogleLogo({ size = 18 }) {
     </svg>
   );
 }
-function GoogleSignInButton({ onGoogle, onError }) {
+// "Masuk dengan Google" langsung dari website (Google Identity Services), bukan lewat alamat Supabase.
+// Dengan cara ini layar pilih akun Google menulis "Lanjutkan ke gitarsakti.com" (bukan
+// "...supabase.co"). Google memberi token ke halaman ini, lalu token itu ditukar jadi sesi Supabase
+// (signInWithIdToken). Client ID = OAuth client Google yang sama dengan pengaturan Google di Supabase
+// (Authentication > Providers > Google), dipakai juga oleh FerTune. Syarat di Google Cloud Console
+// (Credentials > OAuth client itu > Authorized JavaScript origins): https://gitarsakti.com dan
+// https://www.gitarsakti.com. Kalau skrip Google gagal dimuat, tombol lama (lewat Supabase) dipakai.
+const GOOGLE_CLIENT_ID = "493955072584-6oiv8u6dt18ahak7tlsi93spppd9mmv0.apps.googleusercontent.com";
+let gisLoading = null;
+const loadGoogleIdentity = () => {
+  if (typeof window === "undefined") return Promise.reject(new Error("no window"));
+  if (window.google?.accounts?.id) return Promise.resolve(window.google);
+  if (!gisLoading) {
+    gisLoading = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client";
+      s.async = true;
+      s.defer = true;
+      s.onload = () => (window.google?.accounts?.id ? resolve(window.google) : reject(new Error("gis")));
+      s.onerror = () => reject(new Error("gis"));
+      document.head.appendChild(s);
+      setTimeout(() => reject(new Error("timeout")), 9000);
+    }).catch((e) => { gisLoading = null; throw e; });
+  }
+  return gisLoading;
+};
+// Nonce: versi asli untuk Supabase, versi SHA-256 untuk Google (anti token dipakai ulang).
+const makeNonce = async () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  const raw = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+  return { raw, hashed: Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("") };
+};
+function GoogleSignInButton({ onGoogle, onGoogleToken, onError, mode = "login" }) {
   const [enabled, setEnabled] = useState(false);
+  const [gis, setGis] = useState("loading"); // "loading" | "ready" | "fallback"
   const [busy, setBusy] = useState(false);
+  const boxRef = useRef(null);
+  const dark = themeState.mode === "dark";
   useEffect(() => { let on = true; googleEnabled().then((v) => on && setEnabled(v)); return () => { on = false; }; }, []);
-  if (!enabled || !onGoogle) return null;
-  const click = async () => {
+  useEffect(() => {
+    if (!enabled || !onGoogleToken) { if (enabled) setGis("fallback"); return; }
+    let on = true;
+    (async () => {
+      try {
+        const g = await loadGoogleIdentity();
+        const nonce = await makeNonce();
+        if (!on || !boxRef.current) return;
+        g.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          nonce: nonce.hashed,
+          use_fedcm_for_button: true,
+          itp_support: true,
+          context: mode === "register" ? "signup" : "signin",
+          callback: async (resp) => {
+            if (!resp?.credential) return;
+            setBusy(true);
+            const r = await onGoogleToken(resp.credential, nonce.raw);
+            if (!r.ok) { setBusy(false); onError?.(r.error); }
+          },
+        });
+        const w = Math.max(220, Math.min(400, Math.floor(boxRef.current.offsetWidth || 320)));
+        boxRef.current.innerHTML = "";
+        g.accounts.id.renderButton(boxRef.current, {
+          type: "standard",
+          theme: dark ? "filled_black" : "outline",
+          size: "large",
+          shape: "pill",
+          text: mode === "register" ? "signup_with" : "continue_with",
+          logo_alignment: "center",
+          width: w,
+          locale: "id",
+        });
+        setGis("ready");
+      } catch (e) {
+        if (on) setGis("fallback");
+      }
+    })();
+    return () => { on = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, dark, mode]);
+  if (!enabled || (!onGoogle && !onGoogleToken)) return null;
+  const clickFallback = async () => {
     setBusy(true);
     const r = await onGoogle();
     if (!r.ok) { setBusy(false); onError?.(r.error); }
   };
   return (
     <>
-      <button type="button" onClick={busy ? undefined : click} className="gs-btn" style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 10, padding: "12px 16px", borderRadius: 980, border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: "'Manrope',sans-serif", fontWeight: 700, fontSize: 14.5, cursor: busy ? "default" : "pointer", opacity: busy ? 0.7 : 1 }}>
-        {busy ? <span className="gs-spinner" /> : <GoogleLogo />}Masuk dengan Google
-      </button>
+      <div style={{ position: "relative", minHeight: 44 }}>
+        {gis !== "fallback" && (
+          <div ref={boxRef} aria-label="Masuk dengan Google" style={{ width: "100%", display: "flex", justifyContent: "center", minHeight: 44, opacity: gis === "ready" && !busy ? 1 : 0, transition: "opacity .2s", pointerEvents: busy ? "none" : "auto" }} />
+        )}
+        {(gis === "loading" || busy) && (
+          <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, borderRadius: 980, border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: "'Manrope',sans-serif", fontWeight: 700, fontSize: 14 }}>
+            <span className="gs-spinner" />{busy ? "Menghubungkan akun Google..." : "Memuat Google..."}
+          </div>
+        )}
+        {gis === "fallback" && (
+          <button type="button" onClick={busy ? undefined : clickFallback} className="gs-btn" style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 10, padding: "12px 16px", borderRadius: 980, border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: "'Manrope',sans-serif", fontWeight: 700, fontSize: 14.5, cursor: busy ? "default" : "pointer", opacity: busy ? 0 : 1 }}>
+            <GoogleLogo />Lanjutkan dengan Google
+          </button>
+        )}
+      </div>
+      {gis === "ready" && onGoogle && (
+        <button type="button" onClick={busy ? undefined : clickFallback} style={{ display: "block", margin: "8px auto 0", background: "none", border: "none", cursor: "pointer", color: C.mutedDark, fontFamily: "'Manrope',sans-serif", fontSize: 11.5, fontWeight: 600, padding: 0 }}>Tombol Google tidak bisa? Coba cara lain</button>
+      )}
       <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0" }}>
         <span style={{ flex: 1, height: 1, background: C.border }} />
         <span style={{ fontFamily: "'Manrope',sans-serif", fontSize: 12, color: C.mutedDark }}>atau pakai email</span>
@@ -2894,49 +2986,7 @@ function GoogleSignInButton({ onGoogle, onError }) {
   );
 }
 
-// Layar setelah daftar berhasil (menggantikan form). Juga dipakai saat mencoba masuk dengan akun
-// yang emailnya belum diverifikasi.
-function VerifyEmailScreen({ email, unverified, onResend, onChangeEmail }) {
-  const [wait, setWait] = useState(unverified ? 0 : 60);
-  const [msg, setMsg] = useState("");
-  const [err, setErr] = useState("");
-  const [sending, setSending] = useState(false);
-  useEffect(() => {
-    if (wait <= 0) return;
-    const t = setTimeout(() => setWait((w) => w - 1), 1000);
-    return () => clearTimeout(t);
-  }, [wait]);
-  const resend = async () => {
-    setSending(true); setErr(""); setMsg("");
-    const r = await onResend(email);
-    setSending(false);
-    if (!r.ok) { setErr(r.error); return; }
-    setMsg("Email verifikasi sudah dikirim ulang.");
-    setWait(60);
-  };
-  const t = { fontFamily: "'Manrope',sans-serif" };
-  return (
-    <div className="gs-anim-in" style={{ textAlign: "center" }}>
-      <div style={{ width: 64, height: 64, borderRadius: "50%", background: `${C.gold}1f`, border: `2px solid ${C.gold}`, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 18px" }}>
-        <Check size={30} color={C.gold} strokeWidth={3} />
-      </div>
-      <h2 style={{ ...t, fontWeight: 800, fontSize: 22, color: C.text, margin: "0 0 10px", lineHeight: 1.3 }}>{unverified ? "Verifikasi email kamu dulu, ya" : "Akun kamu sudah dibuat"}</h2>
-      <p style={{ ...t, fontSize: 14, color: C.muted, lineHeight: 1.65, margin: "0 0 22px" }}>
-        Tinggal satu langkah. Kami mengirim email ke <b style={{ color: C.text, wordBreak: "break-all" }}>{email}</b>. Buka email itu dan tekan tombol <b style={{ color: C.text }}>Verifikasi</b>, lalu kamu langsung bisa lanjut membeli.
-      </p>
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <PrimaryBtn full icon={MailCheck} onClick={() => window.open("https://mail.google.com/mail/u/0/#inbox", "_blank", "noopener")}>Buka Gmail</PrimaryBtn>
-        <GhostBtn full onClick={resend} loading={sending} disabled={wait > 0}>{wait > 0 ? `Kirim ulang email (${wait})` : "Kirim ulang email"}</GhostBtn>
-      </div>
-      {msg && <p style={{ ...t, fontSize: 12.5, color: C.gold, fontWeight: 700, margin: "12px 0 0" }}>{msg}</p>}
-      {err && <p style={{ ...t, fontSize: 12.5, color: C.emberLight, margin: "12px 0 0" }}>{err}</p>}
-      <p style={{ ...t, fontSize: 12, color: C.mutedDark, margin: "16px 0 0", lineHeight: 1.5 }}>Tidak ada di kotak masuk? Cek folder Spam atau Promosi.</p>
-      <button onClick={onChangeEmail} style={{ ...t, marginTop: 14, background: "none", border: "none", cursor: "pointer", color: C.gold, fontSize: 13, fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 3, padding: 6 }}>Salah alamat? Ganti email</button>
-    </div>
-  );
-}
-
-function AuthPage({ go, onCustomerLogin, onCustomerRegister, onAdminLogin, onForgotPassword, onBack, onResendVerification, onGoogle }) {
+function AuthPage({ go, onCustomerLogin, onCustomerRegister, onAdminLogin, onForgotPassword, onBack, onResendVerification, onGoogle, onGoogleToken }) {
   const [tab, setTab] = useState("customer"); // "customer" | "admin"
   const [mode, setMode] = useState("login"); // "login" | "register" | "forgot"
   const [name, setName] = useState("");
@@ -3023,7 +3073,7 @@ function AuthPage({ go, onCustomerLogin, onCustomerRegister, onAdminLogin, onFor
             </div>
             <h2 style={{ fontFamily: "'Manrope',sans-serif", fontWeight: 800, fontSize: 24, color: C.text, margin: "0 0 4px" }}>{mode === "login" ? "MASUK KE AKUN" : "BUAT AKUN BARU"}</h2>
             <p style={{ fontFamily: "'Manrope',sans-serif", fontSize: 12.5, color: C.mutedDark, marginBottom: 18 }}>Masuk atau daftar diperlukan sebelum menambahkan produk ke keranjang.</p>
-            <GoogleSignInButton onGoogle={onGoogle} onError={setError} />
+            <GoogleSignInButton onGoogle={onGoogle} onGoogleToken={onGoogleToken} onError={setError} mode={mode} />
             {mode === "register" && <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama lengkap" autoComplete="name" style={inputStyle} />}
             <input id="gs-auth-email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" type="email" autoComplete="email" style={inputStyle} />
             {mode === "register" && <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Nomor WhatsApp" style={inputStyle} />}
@@ -6503,6 +6553,14 @@ export default function App() {
     if (error) return { ok: false, error: authError(error, "Masuk dengan Google belum berhasil. Coba lagi.") };
     return { ok: true };
   };
+  // Masuk dengan Google tanpa pindah halaman: token dari tombol Google ditukar jadi sesi Supabase.
+  const loginWithGoogleToken = async (token, nonce) => {
+    const { data, error } = await supabase.auth.signInWithIdToken({ provider: "google", token, nonce });
+    if (error) return { ok: false, error: authError(error, "Masuk dengan Google belum berhasil. Coba lagi.") };
+    setSession(data.session);
+    await fetchProfile(data.user.id);
+    return { ok: true };
+  };
   const loginAdmin = async ({ email, password }) => {
     const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     if (error) return { ok: false, error: "Email atau kata sandi salah." };
@@ -6762,6 +6820,11 @@ export default function App() {
   const onCustomerLogin = async ({ email, password }) => {
     const result = await loginCustomer({ email, password });
     if (result.ok && !result.needsVerify) finishAuth();
+    return result;
+  };
+  const onGoogleToken = async (token, nonce) => {
+    const result = await loginWithGoogleToken(token, nonce);
+    if (result.ok) finishAuth();
     return result;
   };
   const onCustomerRegister = async ({ name, email, phone, password }) => {
@@ -7504,7 +7567,7 @@ export default function App() {
         )
       )}
       {view === "paymentconfirm" && <PaymentConfirmationPage go={go} order={orders.find((o) => o.id === pendingOrderId)} attachPaymentProof={attachPaymentProof} onPrepareOnline={prepareOnline} onOpenSnap={openSnap} refreshOrders={fetchOrders} bankInfo={bankInfo} paymentMethods={paymentMethods} goToCustomerOverview={goToCustomerOverview} whatsapp={siteContent.footer?.whatsapp} />}
-      {view === "auth" && <AuthPage go={go} onCustomerLogin={onCustomerLogin} onCustomerRegister={onCustomerRegister} onAdminLogin={onAdminLogin} onForgotPassword={forgotPassword} onBack={onBack} onResendVerification={resendVerification} onGoogle={loginWithGoogle} />}
+      {view === "auth" && <AuthPage go={go} onCustomerLogin={onCustomerLogin} onCustomerRegister={onCustomerRegister} onAdminLogin={onAdminLogin} onForgotPassword={forgotPassword} onBack={onBack} onResendVerification={resendVerification} onGoogle={loginWithGoogle} onGoogleToken={onGoogleToken} />}
       {view === "resetpassword" && <ResetPasswordPage go={go} onSubmit={resetPasswordConfirm} />}
       {view === "about" && <AboutPage go={go} content={siteContent.about} footerContent={siteContent.footer} role={role} editMode={editMode} updateSiteContent={updateSiteContent} />}
       {view === "lp" && <LandingPageRouter loading={!landingPagesLoaded || !productsLoaded || !pricingLoaded} lp={landingPages.find((l) => l.slug === lpSlug) || landingPages.find((l) => l.slug === LP_SLUG_ALIASES[lpSlug])} go={go} buyFromLp={buyFromLp} products={shopProducts} testimonials={testimonials} addTestimonial={addTestimonial} ownedIds={ownedIds} pendingIds={pendingIds} role={role} lpEditMode={lpEditMode} setLpEditMode={setLpEditMode} onSaveLp={updateLandingPage} goToAdmin={() => go("admin")} whatsapp={siteContent.footer?.whatsapp} />}

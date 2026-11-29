@@ -230,3 +230,7 @@ Untuk perubahan DB baru: tulis file migrasi di repo DAN terapkan dengan `apply_m
 - Akses MCP Vercel: jangan isi `teamId` di `list_deployments` (akun pribadi; 403). Log runtime
   Vercel (`get_runtime_errors`) ditolak 403 — tidak penting karena tidak ada serverless di Vercel.
 - Detail lain: `ROADMAP-LAUNCH.md` dan `LAPORAN-AUDIT.md`.
+
+## Masuk dengan Google (Nov 2026)
+
+Tombol resmi Google (Google Identity Services) + `supabase.auth.signInWithIdToken` (komponen `GoogleSignInButton`), supaya layar pilih akun Google menulis "gitarsakti.com", bukan alamat Supabase. OAuth client: `493955072584-6oiv...` (proyek Google Cloud **FerTune**, akun ferdiancrestianto@gmail.com); Authorized JavaScript origins: gitarsakti.com, www.gitarsakti.com, fertune.gitarsakti.com. Kalau skrip Google gagal → tombol lama `signInWithOAuth`.
