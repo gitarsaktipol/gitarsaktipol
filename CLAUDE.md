@@ -84,6 +84,8 @@ Parameter URL: `?admin=1` (form login admin), `?halaman=<slug>` (landing page ik
 - **Browser dalam aplikasi (Instagram/TikTok/Facebook, Des 2026)**: Google menolak login di sana, jadi `isInAppBrowser()` →
   `AuthPage` langsung membuka form Daftar email tanpa tombol Google + `OpenInBrowserCard` ("Buka di Chrome" lewat `intent://` di
   Android, "Salin tautan" di semua HP). Tautannya `?masuk=1&lanjut=<slug>` + UTM/fbclid (penyimpanan browser tidak ikut pindah).
+- **Tab awal layar masuk (27 Des 2026, diminta Ferdi)**: menekan beli di browser yang belum pernah masuk → "Daftar" + nama kelas yang
+  mau dibeli; browser yang pernah masuk (`localStorage gs-pernah-masuk`) → "Masuk". Tombol header Masuk/Daftar membuka tabnya masing-masing.
 - `npm run build` TIDAK menangkap komponen yang terhapus (kejadian: `VerifyEmailScreen` hilang di #64, daftar email jadi layar
   kosong sampai 27 Des 2026). Setelah mengubah halaman masuk, coba daftar + masuk sampai selesai di browser.
 - **Login**: Supabase Auth email+password. Minimal kata sandi `MIN_PASSWORD` = 8 (daftar, reset,

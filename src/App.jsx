@@ -157,6 +157,10 @@ const HERO_BG_URL = "/gitar-sakti-bg.jpg";
 // kata sandi lebih pendek tetap bisa masuk (aturan ini hanya berlaku saat membuat/mengganti).
 const MIN_PASSWORD = 8;
 
+// Penanda bahwa browser ini pernah dipakai masuk: pengguna lama dibukakan "Masuk", orang baru "Daftar".
+const SIGNED_IN_KEY = "gs-pernah-masuk";
+const hasSignedInBefore = () => { try { return localStorage.getItem(SIGNED_IN_KEY) === "1"; } catch (e) { return false; } };
+
 // Tujuan pembeli sebelum diminta masuk/daftar (mis. "beli Secret Of Shredding"). Disimpan di browser
 // supaya setelah verifikasi email / Masuk dengan Google (halaman dimuat ulang) pembeli kembali ke sana,
 // bukan ke beranda. Juga ditempel ke link verifikasi (?lanjut=<slug>) untuk HP/browser lain.
@@ -1383,8 +1387,8 @@ function Header({ view, go, goOrAuth, goToAuth, cartCount, role, accountName, mo
             </button>
           ) : (
             <div style={{ display: "flex", gap: 8 }} className="gs-desktop-nav">
-              <GhostBtn small onClick={goToAuth}>Masuk</GhostBtn>
-              <PrimaryBtn small onClick={goToAuth}>Daftar</PrimaryBtn>
+              <GhostBtn small onClick={() => goToAuth("login")}>Masuk</GhostBtn>
+              <PrimaryBtn small onClick={() => goToAuth("register")}>Daftar</PrimaryBtn>
             </div>
           )}
           <button onClick={() => setMobileOpen(!mobileOpen)} className="gs-icon-btn" style={{ background: C.surface2, border: "none", borderRadius: 980, width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }} title="Menu halaman">
@@ -1413,7 +1417,7 @@ function Header({ view, go, goOrAuth, goToAuth, cartCount, role, accountName, mo
               </button>
             )}
           </div>
-          {!role && <div className="gs-mobile-toggle" style={{ display: "flex", gap: 8, paddingTop: 10, borderTop: `1px solid ${C.borderSoft}` }}><GhostBtn full small onClick={goToAuth}>Masuk</GhostBtn><PrimaryBtn full small onClick={goToAuth}>Daftar</PrimaryBtn></div>}
+          {!role && <div className="gs-mobile-toggle" style={{ display: "flex", gap: 8, paddingTop: 10, borderTop: `1px solid ${C.borderSoft}` }}><GhostBtn full small onClick={() => goToAuth("login")}>Masuk</GhostBtn><PrimaryBtn full small onClick={() => goToAuth("register")}>Daftar</PrimaryBtn></div>}
           <button onClick={onToggleTheme} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", background: "none", border: `1px solid ${C.border}`, borderRadius: 980, padding: "9px 0", marginTop: 4, color: C.text, fontFamily: "'Manrope',sans-serif", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
             {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
             {theme === "dark" ? "Mode Terang" : "Mode Gelap"}
@@ -3156,11 +3160,12 @@ function VerifyEmailScreen({ email, unverified, onResend, onChangeEmail }) {
   );
 }
 
-function AuthPage({ go, onCustomerLogin, onCustomerRegister, onAdminLogin, onForgotPassword, onBack, onResendVerification, onGoogle, onGoogleToken }) {
+function AuthPage({ go, onCustomerLogin, onCustomerRegister, onAdminLogin, onForgotPassword, onBack, onResendVerification, onGoogle, onGoogleToken, startMode, buying }) {
   const [tab, setTab] = useState("customer"); // "customer" | "admin"
   const inApp = isInAppBrowser();
-  // Dari dalam Instagram/TikTok hampir semuanya pembeli baru -> langsung form daftar lewat email.
-  const [mode, setMode] = useState(inApp ? "register" : "login"); // "login" | "register" | "forgot"
+  // Pembeli baru (menekan beli di browser yang belum pernah masuk) atau dari dalam Instagram/TikTok -> langsung form Daftar.
+  const newcomer = !hasSignedInBefore() && (inApp || !!buying);
+  const [mode, setMode] = useState(() => startMode || (newcomer ? "register" : "login")); // "login" | "register" | "forgot"
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -3244,7 +3249,9 @@ function AuthPage({ go, onCustomerLogin, onCustomerRegister, onAdminLogin, onFor
               <button onClick={() => { setMode("register"); setError(""); }} className="gs-btn" style={{ flex: 1, padding: "7px 0", borderRadius: 9, border: "none", background: mode === "register" ? C.surface : "transparent", boxShadow: mode === "register" ? "0 2px 8px rgba(0,0,0,0.08)" : "none", color: C.text, fontFamily: "'Manrope',sans-serif", fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>Daftar</button>
             </div>
             <h2 style={{ fontFamily: "'Manrope',sans-serif", fontWeight: 800, fontSize: 24, color: C.text, margin: "0 0 4px" }}>{mode === "login" ? "MASUK KE AKUN" : "BUAT AKUN BARU"}</h2>
-            <p style={{ fontFamily: "'Manrope',sans-serif", fontSize: 12.5, color: C.mutedDark, marginBottom: 18 }}>Masuk atau daftar diperlukan sebelum menambahkan produk ke keranjang.</p>
+            <p style={{ fontFamily: "'Manrope',sans-serif", fontSize: 12.5, color: C.mutedDark, marginBottom: 18, lineHeight: 1.6 }}>{buying
+              ? <>{mode === "login" ? "Masuk" : "Buat akun"} dulu untuk membeli <b style={{ color: C.text }}>{buying}</b>. Setelah itu kamu langsung lanjut ke keranjang.</>
+              : "Masuk atau daftar diperlukan sebelum menambahkan produk ke keranjang."}</p>
             {!inApp && <GoogleSignInButton onGoogle={onGoogle} onGoogleToken={onGoogleToken} onError={setError} mode={mode} />}
             {mode === "register" && <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama lengkap" autoComplete="name" style={inputStyle} />}
             <input id="gs-auth-email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" type="email" autoComplete="email" style={inputStyle} />
@@ -3255,6 +3262,10 @@ function AuthPage({ go, onCustomerLogin, onCustomerRegister, onAdminLogin, onFor
             )}
             {error && <p style={{ fontFamily: "'Manrope',sans-serif", fontSize: 12, color: C.emberLight, marginBottom: 14, marginTop: mode === "login" ? 0 : 8 }}>{error}</p>}
             <PrimaryBtn full onClick={submitCustomer}>{submitting ? "Memproses..." : mode === "login" ? "Masuk" : "Daftar & Masuk"}</PrimaryBtn>
+            <p style={{ fontFamily: "'Manrope',sans-serif", fontSize: 13, color: C.muted, textAlign: "center", margin: "14px 0 0" }}>
+              {mode === "login" ? "Baru di Gitar Sakti?" : "Sudah punya akun?"}{" "}
+              <button type="button" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }} style={{ background: "none", border: "none", cursor: "pointer", color: C.gold, fontFamily: "'Manrope',sans-serif", fontSize: 13, fontWeight: 800, padding: 6 }}>{mode === "login" ? "Daftar di sini" : "Masuk di sini"}</button>
+            </p>
             {inApp && <OpenInBrowserCard />}
           </>
         ) : (
@@ -6251,6 +6262,7 @@ export default function App() {
   const [pendingIntent, setPendingIntent] = useState(null); // tujuan yang dilanjutkan setelah masuk
   const [ordersUid, setOrdersUid] = useState(undefined); // akun yang pesanannya sudah dimuat
   const [preAuthView, setPreAuthView] = useState(null);
+  const [authMode, setAuthMode] = useState(null); // tab yang diminta tombol header: "login" | "register"
   const [customerSub, setCustomerSub] = useState("overview");
   const [adminSub, setAdminSub] = useState("overview");
   const [tampilanSub, setTampilanSub] = useState("menu");
@@ -6586,6 +6598,7 @@ export default function App() {
   const fetchProfile = async (userId) => {
     const { data } = await supabase.from("profiles").select("*").eq("id", userId).maybeSingle();
     setProfile(data || null);
+    if (data) { try { localStorage.setItem(SIGNED_IN_KEY, "1"); } catch (e) { /* abaikan */ } }
   };
 
   useEffect(() => {
@@ -6944,8 +6957,9 @@ export default function App() {
     if (firstViewRef.current) { firstViewRef.current = false; return; }
     trackEvent("PageView");
   }, [view, productSlug, lpSlug, customPageSlug]);
-  const goToAuth = () => {
-    setPreAuthView({ view, slug: productSlug });
+  const goToAuth = (mode) => {
+    setAuthMode(mode === "login" || mode === "register" ? mode : null);
+    if (view !== "auth") setPreAuthView({ view, slug: productSlug });
     go("auth");
   };
   // Isi keranjang: [{ key, id, variant, qty }]. Produk digital selalu qty 1; barang fisik boleh
@@ -6957,6 +6971,7 @@ export default function App() {
       setRedirectAfterAuth(it);
       saveAuthIntent(it);
       setPreAuthView({ view, slug: productSlug });
+      setAuthMode(null);
       go("auth");
       return false;
     }
@@ -6995,7 +7010,7 @@ export default function App() {
     setCart((c) => c.map((e) => (e.key === key ? { ...e, qty: q } : e)));
   };
   const goOrAuth = (target, slug) => {
-    if (!role) { setRedirectAfterAuth({ view: target, slug }); saveAuthIntent({ view: target, slug }); setPreAuthView({ view, slug: productSlug }); go("auth"); return; }
+    if (!role) { setRedirectAfterAuth({ view: target, slug }); saveAuthIntent({ view: target, slug }); setPreAuthView({ view, slug: productSlug }); setAuthMode(null); go("auth"); return; }
     go(target, slug);
   };
   // Setelah berhasil masuk: lanjut ke tujuan semula (produk yang mau dibeli -> masuk keranjang),
@@ -7760,7 +7775,7 @@ export default function App() {
         )
       )}
       {view === "paymentconfirm" && <PaymentConfirmationPage go={go} order={orders.find((o) => o.id === pendingOrderId)} attachPaymentProof={attachPaymentProof} onPrepareOnline={prepareOnline} onOpenSnap={openSnap} refreshOrders={fetchOrders} bankInfo={bankInfo} paymentMethods={paymentMethods} goToCustomerOverview={goToCustomerOverview} whatsapp={siteContent.footer?.whatsapp} />}
-      {view === "auth" && <AuthPage go={go} onCustomerLogin={onCustomerLogin} onCustomerRegister={onCustomerRegister} onAdminLogin={onAdminLogin} onForgotPassword={forgotPassword} onBack={onBack} onResendVerification={resendVerification} onGoogle={loginWithGoogle} onGoogleToken={onGoogleToken} />}
+      {view === "auth" && <AuthPage key={authMode || "auto"} startMode={authMode} buying={redirectAfterAuth?.buy ? (products.find((x) => x.slug === redirectAfterAuth.slug)?.name || "produk pilihanmu") : null} go={go} onCustomerLogin={onCustomerLogin} onCustomerRegister={onCustomerRegister} onAdminLogin={onAdminLogin} onForgotPassword={forgotPassword} onBack={onBack} onResendVerification={resendVerification} onGoogle={loginWithGoogle} onGoogleToken={onGoogleToken} />}
       {view === "resetpassword" && <ResetPasswordPage go={go} onSubmit={resetPasswordConfirm} />}
       {view === "about" && <AboutPage go={go} content={siteContent.about} footerContent={siteContent.footer} role={role} editMode={editMode} updateSiteContent={updateSiteContent} />}
       {view === "lp" && <LandingPageRouter loading={!landingPagesLoaded || !productsLoaded || !pricingLoaded} lp={landingPages.find((l) => l.slug === lpSlug) || landingPages.find((l) => l.slug === LP_SLUG_ALIASES[lpSlug])} go={go} buyFromLp={buyFromLp} products={shopProducts} testimonials={testimonials} addTestimonial={addTestimonial} ownedIds={ownedIds} pendingIds={pendingIds} role={role} lpEditMode={lpEditMode} setLpEditMode={setLpEditMode} onSaveLp={updateLandingPage} goToAdmin={() => go("admin")} whatsapp={siteContent.footer?.whatsapp} />}
