@@ -36,6 +36,8 @@ kode + pemeriksaan database Supabase asli.
   `VITE_MODE_PERSIAPAN=1` (banner "sedang penyempurnaan").
 - `public/sw.js` minimal (tidak meng-cache apa pun, hanya supaya PWA admin bisa di-install;
   manifest `start_url=/?admin=1`). Tidak perlu menaikkan versi cache seperti di FerTune.
+  Dua manifest: admin = `manifest.webmanifest` ("GS Admin"), pengunjung = `manifest-pengunjung.webmanifest`
+  ("Gitar Sakti", buka beranda); dipilih `__gsAppIdentity` di `index.html` + effect `role` di App.
 
 ## Navigasi (tanpa router)
 
@@ -101,7 +103,7 @@ Parameter URL: `?admin=1` (form login admin), `?halaman=<slug>` (landing page ik
   `sold` + Pending ≤24 jam berharga pendiri (item `founder:true`). Berakhir saat slot habis ATAU `endsAt` lewat (kosong
   = slot saja). Kupon TIDAK bisa digabung (validate_coupon menerima `p_product_ids`). Harga server > harga yang dikirim
   browser → error `GS001` → dialog "Harga pendiri sudah habis" di checkout, pembeli harus setuju dulu. Tampilan seragam:
-  `FounderNote` ("Harga N Pembeli Pertama · sisa X slot"), `cartSummary` (Subtotal normal / "Diskon N Pembeli Pertama" / Total).
+  `FounderNote` ("Harga N Pembeli Pertama"; angka sisa slot sengaja disembunyikan dari pembeli, diminta Ferdi 27 Des 2026), `cartSummary` (Subtotal normal / "Diskon N Pembeli Pertama" / Total).
   Istilah untuk pembeli = "N Pembeli Pertama" (N = founderSlots), BUKAN "harga pendiri" (diganti 13 Nov 2026, migrasi
   20261113000001 untuk pesan kupon/GS001); nama internal di kode/DB tetap founder.
   Teks FAQ/ajakan di landing page yang menyebut Rp247.000 ditulis Ferdi sendiri — tidak ikut hilang otomatis.

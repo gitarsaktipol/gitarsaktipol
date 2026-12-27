@@ -57,15 +57,31 @@
     }
     </script>
 
-    <!-- PWA: supaya website bisa di-"Install" jadi aplikasi khusus halaman Admin -->
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- PWA: pengunjung memakai manifest "Gitar Sakti" (buka beranda); admin memakai
+         /manifest.webmanifest "GS Admin" (buka ?admin=1). Pemilihnya skrip di bawah + App.jsx. -->
+    <link rel="manifest" id="gs-manifest" href="/manifest-pengunjung.webmanifest" />
     <meta name="theme-color" content="#B8892E" />
     <link rel="icon" href="/icon-512.png" />
     <link rel="apple-touch-icon" href="/icon-512.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="GS Admin" />
+    <meta name="apple-mobile-web-app-title" id="gs-app-title" content="Gitar Sakti" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <script>
+      // Identitas aplikasi terpasang. Dipanggil juga oleh App.jsx begitu peran akun diketahui.
+      window.__gsAppIdentity = function (admin) {
+        var href = admin ? "/manifest.webmanifest" : "/manifest-pengunjung.webmanifest";
+        var link = document.getElementById("gs-manifest");
+        document.getElementById("gs-app-title").content = admin ? "GS Admin" : "Gitar Sakti";
+        // Tawaran pasang yang tersimpan milik manifest sebelumnya: buang, Chrome mengirim yang baru.
+        if (link.getAttribute("href") !== href) { link.setAttribute("href", href); window.__pwaDeferredPrompt = null; }
+      };
+      (function () {
+        var admin = /[?&]admin=1(&|$)/.test(location.search);
+        try { admin = admin || localStorage.getItem("gs-admin-device") === "1"; } catch (e) {}
+        window.__gsAppIdentity(admin);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
