@@ -214,6 +214,20 @@ const toEmbedUrl = (url) => {
   return null;
 };
 
+// Buang penanda playlist (list, index, dst.) dari tautan YouTube sebelum disimpan ke data yang bisa
+// dibaca umum. Tautan yang disalin dari dalam playlist kelas ikut membawa daftar semua video materi.
+const stripPlaylistParams = (url) => {
+  const raw = String(url || "").trim();
+  try {
+    const u = new URL(raw);
+    if (!/(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/.test(u.hostname)) return raw;
+    const keys = ["list", "index", "start_radio", "pp"];
+    if (!keys.some((k) => u.searchParams.has(k))) return raw;
+    keys.forEach((k) => u.searchParams.delete(k));
+    return u.toString();
+  } catch (e) { return raw; }
+};
+
 // Versi embed yang otomatis play. Browser hanya izinkan autoplay kalau videonya di-mute,
 // jadi selalu tambahkan mute=1 — kalau tidak, video tidak akan autoplay sama sekali.
 const toAutoplayEmbedUrl = (url) => {
@@ -1670,7 +1684,7 @@ function HomePage({ go, openProduct, addToCart, cart, ownedIds, pendingIds, acce
                       placeholder="https://youtube.com/watch?v=..."
                       style={{ width: 210, background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 6, padding: "6px 8px", color: C.text, fontFamily: "'Manrope',sans-serif", fontSize: 12.5, boxSizing: "border-box" }}
                     />
-                    <button onClick={() => { onSaveHome({ heroVideoUrl: heroVideoDraft.trim() }); setHeroVideoEditing(false); }} title="Simpan" style={{ background: C.gold, border: "none", borderRadius: 6, width: 26, height: 26, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}><Check size={13} color="#161019" /></button>
+                    <button onClick={() => { onSaveHome({ heroVideoUrl: stripPlaylistParams(heroVideoDraft) }); setHeroVideoEditing(false); }} title="Simpan" style={{ background: C.gold, border: "none", borderRadius: 6, width: 26, height: 26, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}><Check size={13} color="#161019" /></button>
                     <button onClick={() => { setHeroVideoDraft(home.heroVideoUrl || ""); setHeroVideoEditing(false); }} title="Batal" style={{ background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 6, width: 26, height: 26, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}><X size={13} color={C.muted} /></button>
                   </div>
                 ) : (
@@ -7148,7 +7162,7 @@ export default function App() {
       price: data.price, old_price: data.oldPrice || data.price, rating: 0, reviews: 0, sold: 0,
       badge: "New", duration: data.productType === "physical" ? "" : (data.duration || `${videoCount} video`), format: data.format || "Video Course",
       hue: data.hue || "#C9A24B", description: data.desc || "", benefits: data.benefits || [], learn_points: data.learn || [],
-      bonus: data.bonus || "", status: data.status || "draft", preview_video: data.previewVideo || "",
+      bonus: data.bonus || "", status: data.status || "draft", preview_video: stripPlaylistParams(data.previewVideo),
       sort_order: products.length,
       product_type: data.productType === "physical" ? "physical" : "digital",
       ...(data.productType === "physical" ? { stock: data.stock ?? null, variants: data.variants || [], images: data.images || [], weight_grams: data.weightGrams ?? null } : {}),
@@ -7170,7 +7184,7 @@ export default function App() {
     const payload = {
       name: data.name, category: data.category, level: data.level,
       price: data.price, old_price: data.oldPrice || data.price, description: data.desc || "",
-      status: data.status || "published", preview_video: data.previewVideo || "",
+      status: data.status || "published", preview_video: stripPlaylistParams(data.previewVideo),
       benefits: data.benefits || [], learn_points: data.learn || [], bonus: data.bonus || "",
     };
     if (data.productType === "physical") {
@@ -7255,7 +7269,7 @@ export default function App() {
     const row = {
       slug, name: form.name, product_id: form.productId,
       headline: form.headline || "", subheadline: form.subheadline || "",
-      video_url: form.videoUrl || "", badge_text: form.badgeText || "",
+      video_url: stripPlaylistParams(form.videoUrl), badge_text: form.badgeText || "",
       status: form.status || "published",
     };
     if (form.template && form.template !== "gold") row.extra = { template: form.template };
@@ -7272,7 +7286,7 @@ export default function App() {
     if (form.status !== undefined) payload.status = form.status;
     if (form.headline !== undefined) payload.headline = form.headline || "";
     if (form.subheadline !== undefined) payload.subheadline = form.subheadline || "";
-    if (form.videoUrl !== undefined) payload.video_url = form.videoUrl || "";
+    if (form.videoUrl !== undefined) payload.video_url = stripPlaylistParams(form.videoUrl);
     if (form.badgeText !== undefined) payload.badge_text = form.badgeText || "";
     if (form.extra !== undefined) payload.extra = form.extra;
     const { error } = await supabase.from("landing_pages").update(payload).eq("id", id);
