@@ -350,6 +350,68 @@ const captureAttribution = () => {
 };
 if (typeof window !== "undefined") captureAttribution();
 
+// Browser di dalam aplikasi lain (Instagram, TikTok, Facebook, dll). Google menolak login di sana.
+const isInAppBrowser = () => {
+  if (typeof navigator === "undefined") return false;
+  return /Instagram|FBAN|FBAV|FB_IAB|musical_ly|BytedanceWebview|TikTok|\bLine\/|; wv\)/i.test(navigator.userAgent || "");
+};
+// Tautan untuk pindah ke Chrome/Safari: langsung ke layar masuk (?masuk=1), membawa produk yang mau
+// dibeli (?lanjut=) dan catatan iklan, karena penyimpanan browser tidak ikut pindah.
+const externalAuthUrl = () => {
+  const u = new URL(`${window.location.origin}/?masuk=1`);
+  const it = readAuthIntent();
+  if (it?.buy && it.slug) u.searchParams.set("lanjut", it.slug);
+  const a = readAttribution() || {};
+  ATTRIB_PARAMS.forEach((k) => { if (a[k]) u.searchParams.set(k, a[k]); });
+  return u.toString();
+};
+const chromeIntentUrl = (url) => `intent://${url.replace(/^https?:\/\//, "")}#Intent;scheme=https;package=com.android.chrome;end`;
+// Salin teks; browser dalam aplikasi sering menolak navigator.clipboard -> pakai cara lama.
+const copyText = async (text) => {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* coba cara lama */ }
+  try {
+    const el = document.createElement("textarea");
+    el.value = text;
+    el.setAttribute("readonly", "");
+    el.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(el);
+    el.select();
+    el.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    el.remove();
+    return ok;
+  } catch (e) { return false; }
+};
+
+// Siapkan foto bukti transfer sebelum diunggah: foto kamera HP sering lebih dari 5 MB (batas server),
+// jadi foto besar / berformat lain dikecilkan jadi JPEG. Mengembalikan File, atau null bila tidak bisa.
+const PROOF_MAX = 5 * 1024 * 1024;
+const PROOF_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const prepareProofImage = async (file) => {
+  const okAsIs = file.size <= PROOF_MAX && [...PROOF_TYPES, "image/heic", "image/heif"].includes(file.type);
+  if (file.size <= 1.5 * 1024 * 1024 && PROOF_TYPES.includes(file.type)) return file;
+  const src = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("decode"));
+      el.src = src;
+    });
+    const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(img.naturalWidth * k));
+    cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    const blob = await new Promise((r) => cv.toBlob(r, "image/jpeg", 0.85));
+    if (blob && blob.size <= PROOF_MAX) return new File([blob], "bukti-transfer.jpg", { type: "image/jpeg" });
+  } catch (e) { /* format tidak bisa dibuka browser */ } finally { URL.revokeObjectURL(src); }
+  return okAsIs ? file : null;
+};
+
 // Link chat WhatsApp dari nomor Indonesia (08xx / +628xx / 628xx).
 const waLink = (phone, text = "") => {
   let n = String(phone || "").replace(/\D/g, "");
@@ -2637,11 +2699,10 @@ function CheckoutPage({ go, cartProducts, shipping, savedAddress, coupon, setCou
 function CopyableField({ label, value }) {
   const [copied, setCopied] = useState(false);
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(String(value));
+    if (await copyText(String(value))) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch (e) { /* clipboard tidak tersedia — abaikan */ }
+    }
   };
   return (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 0", borderBottom: `1px solid ${C.border}` }}>
@@ -2753,11 +2814,13 @@ function PaymentConfirmationPage({ go, order, attachPaymentProof, bankInfo, paym
     );
   }
 
-  const handleFile = (e) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    if (!f.type.startsWith("image/")) { setError("File harus berupa gambar (JPG/PNG)."); return; }
-    if (f.size > 5 * 1024 * 1024) { setError("Ukuran file maksimal 5MB."); return; }
+  const handleFile = async (e) => {
+    const input = e.target;
+    const picked = input.files?.[0];
+    if (!picked) return;
+    const f = await prepareProofImage(picked);
+    input.value = ""; // supaya foto yang sama bisa dipilih lagi
+    if (!f) { setError("Foto ini tidak bisa dibaca. Kirim screenshot atau foto JPG/PNG ya."); return; }
     setError("");
     setFile(f);
     const reader = new FileReader();
@@ -2862,7 +2925,7 @@ function PaymentConfirmationPage({ go, order, attachPaymentProof, bankInfo, paym
           ) : (
             <>
               <Upload size={22} color={C.muted} />
-              <span style={{ fontFamily: "'Manrope',sans-serif", fontSize: 12.5, color: C.muted }}>Klik untuk pilih foto/screenshot bukti transfer (JPG/PNG, maks 5MB)</span>
+              <span style={{ fontFamily: "'Manrope',sans-serif", fontSize: 12.5, color: C.muted }}>Klik untuk pilih foto/screenshot bukti transfer (JPG/PNG)</span>
             </>
           )}
           <input type="file" accept="image/*" onChange={handleFile} style={{ display: "none" }} />
@@ -3021,9 +3084,83 @@ function GoogleSignInButton({ onGoogle, onGoogleToken, onError, mode = "login" }
   );
 }
 
+// Ajakan untuk pengunjung yang membuka situs dari dalam Instagram/TikTok/Facebook: Google menolak
+// login di browser semacam itu, jadi tombol Google diganti ajakan pindah ke Chrome/Safari.
+function OpenInBrowserCard() {
+  const [copied, setCopied] = useState("");
+  const url = externalAuthUrl();
+  const android = /android/i.test(navigator.userAgent);
+  const t = { fontFamily: "'Manrope',sans-serif" };
+  const copy = async () => { setCopied((await copyText(url)) ? "ok" : "fail"); };
+  return (
+    <div style={{ marginTop: 20, paddingTop: 18, borderTop: `1px solid ${C.border}` }}>
+      <p style={{ ...t, fontSize: 13.5, fontWeight: 800, color: C.text, margin: "0 0 4px" }}>Mau masuk pakai Google?</p>
+      <p style={{ ...t, fontSize: 12.5, color: C.muted, lineHeight: 1.6, margin: "0 0 12px" }}>
+        Google tidak bisa dipakai di dalam aplikasi ini. Buka halaman ini di {android ? "Chrome" : "Safari"} dulu. Daftar pakai email di atas tetap bisa langsung di sini.
+      </p>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {android && (
+          <a href={chromeIntentUrl(url)} className="gs-btn" style={{ ...t, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, padding: "12px 16px", borderRadius: 980, border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontWeight: 700, fontSize: 14, textDecoration: "none" }}>
+            <GoogleLogo />Buka di Chrome
+          </a>
+        )}
+        <GhostBtn full onClick={copy} icon={copied === "ok" ? Check : Copy}>{copied === "ok" ? "Tautan tersalin" : "Salin tautan"}</GhostBtn>
+      </div>
+      {copied === "fail" && <p style={{ ...t, fontSize: 12, color: C.text, margin: "10px 0 0", wordBreak: "break-all", userSelect: "all", WebkitUserSelect: "all" }}>{url}</p>}
+      <p style={{ ...t, fontSize: 12, color: C.mutedDark, lineHeight: 1.6, margin: "10px 0 0" }}>
+        {android ? "Kalau tombolnya tidak membuka Chrome" : "Caranya"}: ketuk menu titik tiga di pojok layar, lalu pilih "Buka di browser". Bisa juga salin tautan dan tempel di {android ? "Chrome" : "Safari"}.
+      </p>
+    </div>
+  );
+}
+
+// Layar setelah daftar berhasil (menggantikan form). Juga dipakai saat mencoba masuk dengan akun
+// yang emailnya belum diverifikasi.
+function VerifyEmailScreen({ email, unverified, onResend, onChangeEmail }) {
+  const [wait, setWait] = useState(unverified ? 0 : 60);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+  const resend = async () => {
+    setSending(true); setErr(""); setMsg("");
+    const r = await onResend(email);
+    setSending(false);
+    if (!r.ok) { setErr(r.error); return; }
+    setMsg("Email verifikasi sudah dikirim ulang.");
+    setWait(60);
+  };
+  const t = { fontFamily: "'Manrope',sans-serif" };
+  return (
+    <div className="gs-anim-in" style={{ textAlign: "center" }}>
+      <div style={{ width: 64, height: 64, borderRadius: "50%", background: `${C.gold}1f`, border: `2px solid ${C.gold}`, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 18px" }}>
+        <Check size={30} color={C.gold} strokeWidth={3} />
+      </div>
+      <h2 style={{ ...t, fontWeight: 800, fontSize: 22, color: C.text, margin: "0 0 10px", lineHeight: 1.3 }}>{unverified ? "Verifikasi email kamu dulu, ya" : "Akun kamu sudah dibuat"}</h2>
+      <p style={{ ...t, fontSize: 14, color: C.muted, lineHeight: 1.65, margin: "0 0 22px" }}>
+        Tinggal satu langkah. Kami mengirim email ke <b style={{ color: C.text, wordBreak: "break-all" }}>{email}</b>. Buka email itu dan tekan tombol <b style={{ color: C.text }}>Verifikasi</b>, lalu kamu langsung bisa lanjut membeli.
+      </p>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <PrimaryBtn full icon={MailCheck} onClick={() => window.open("https://mail.google.com/mail/u/0/#inbox", "_blank", "noopener")}>Buka Gmail</PrimaryBtn>
+        <GhostBtn full onClick={resend} loading={sending} disabled={wait > 0}>{wait > 0 ? `Kirim ulang email (${wait})` : "Kirim ulang email"}</GhostBtn>
+      </div>
+      {msg && <p style={{ ...t, fontSize: 12.5, color: C.gold, fontWeight: 700, margin: "12px 0 0" }}>{msg}</p>}
+      {err && <p style={{ ...t, fontSize: 12.5, color: C.emberLight, margin: "12px 0 0" }}>{err}</p>}
+      <p style={{ ...t, fontSize: 12, color: C.mutedDark, margin: "16px 0 0", lineHeight: 1.5 }}>Tidak ada di kotak masuk? Cek folder Spam atau Promosi.</p>
+      <button onClick={onChangeEmail} style={{ ...t, marginTop: 14, background: "none", border: "none", cursor: "pointer", color: C.gold, fontSize: 13, fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 3, padding: 6 }}>Salah alamat? Ganti email</button>
+    </div>
+  );
+}
+
 function AuthPage({ go, onCustomerLogin, onCustomerRegister, onAdminLogin, onForgotPassword, onBack, onResendVerification, onGoogle, onGoogleToken }) {
   const [tab, setTab] = useState("customer"); // "customer" | "admin"
-  const [mode, setMode] = useState("login"); // "login" | "register" | "forgot"
+  const inApp = isInAppBrowser();
+  // Dari dalam Instagram/TikTok hampir semuanya pembeli baru -> langsung form daftar lewat email.
+  const [mode, setMode] = useState(inApp ? "register" : "login"); // "login" | "register" | "forgot"
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -3108,7 +3245,7 @@ function AuthPage({ go, onCustomerLogin, onCustomerRegister, onAdminLogin, onFor
             </div>
             <h2 style={{ fontFamily: "'Manrope',sans-serif", fontWeight: 800, fontSize: 24, color: C.text, margin: "0 0 4px" }}>{mode === "login" ? "MASUK KE AKUN" : "BUAT AKUN BARU"}</h2>
             <p style={{ fontFamily: "'Manrope',sans-serif", fontSize: 12.5, color: C.mutedDark, marginBottom: 18 }}>Masuk atau daftar diperlukan sebelum menambahkan produk ke keranjang.</p>
-            <GoogleSignInButton onGoogle={onGoogle} onGoogleToken={onGoogleToken} onError={setError} mode={mode} />
+            {!inApp && <GoogleSignInButton onGoogle={onGoogle} onGoogleToken={onGoogleToken} onError={setError} mode={mode} />}
             {mode === "register" && <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama lengkap" autoComplete="name" style={inputStyle} />}
             <input id="gs-auth-email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" type="email" autoComplete="email" style={inputStyle} />
             {mode === "register" && <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Nomor WhatsApp" style={inputStyle} />}
@@ -3118,6 +3255,7 @@ function AuthPage({ go, onCustomerLogin, onCustomerRegister, onAdminLogin, onFor
             )}
             {error && <p style={{ fontFamily: "'Manrope',sans-serif", fontSize: 12, color: C.emberLight, marginBottom: 14, marginTop: mode === "login" ? 0 : 8 }}>{error}</p>}
             <PrimaryBtn full onClick={submitCustomer}>{submitting ? "Memproses..." : mode === "login" ? "Masuk" : "Daftar & Masuk"}</PrimaryBtn>
+            {inApp && <OpenInBrowserCard />}
           </>
         ) : (
           <>
@@ -6072,6 +6210,7 @@ export default function App() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       if (params.get("resetpw") === "1") return "resetpassword";
+      if (params.get("masuk") === "1") return "auth"; // dari tombol "Buka di Chrome" (OpenInBrowserCard)
       if (params.get("halaman")) return "lp";
       if (params.get("produk")) return "product";
       if (LEGAL_FROM_URL[params.get("info")]) return LEGAL_FROM_URL[params.get("info")];
@@ -6104,7 +6243,11 @@ export default function App() {
   const [pricing, setPricing] = useState({});
   const [pricingLoaded, setPricingLoaded] = useState(false);
   const [coupon, setCoupon] = useState(null);
-  const [redirectAfterAuth, setRedirectAfterAuth] = useState(null);
+  const [redirectAfterAuth, setRedirectAfterAuth] = useState(() => {
+    if (typeof window === "undefined") return null;
+    const q = new URLSearchParams(window.location.search);
+    return q.get("masuk") === "1" && q.get("lanjut") ? { view: "product", slug: q.get("lanjut"), buy: true } : null;
+  });
   const [pendingIntent, setPendingIntent] = useState(null); // tujuan yang dilanjutkan setelah masuk
   const [ordersUid, setOrdersUid] = useState(undefined); // akun yang pesanannya sudah dimuat
   const [preAuthView, setPreAuthView] = useState(null);
@@ -6486,7 +6629,10 @@ export default function App() {
       .channel("orders-sync")
       .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => fetchOrders())
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    // HP memutus sambungan real-time saat pembeli pindah ke m-banking/WhatsApp -> muat ulang saat kembali.
+    const onVisible = () => { if (document.visibilityState === "visible") fetchOrders(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { document.removeEventListener("visibilitychange", onVisible); supabase.removeChannel(channel); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, session?.user?.id]);
 
@@ -6718,6 +6864,7 @@ export default function App() {
       // Halaman produk punya link sendiri (?produk=<slug>) supaya bisa dibagikan / dipakai iklan.
       if (target === "product" && newProductSlug) u.searchParams.set("produk", newProductSlug); else u.searchParams.delete("produk");
       if (target !== "lp") u.searchParams.delete("halaman");
+      if (target !== "auth") u.searchParams.delete("masuk");
       // Beranda = alamat bersih (sisa parameter sekali pakai dibuang; ?admin=1 tetap untuk admin)
       if (target === "home") ["lanjut", "resetpw"].forEach((k) => u.searchParams.delete(k));
       window.history.pushState({ view: target, productSlug: newProductSlug, customPageSlug, lpSlug }, "", u.pathname + u.search + u.hash);
@@ -6892,6 +7039,8 @@ export default function App() {
     const slug = u.searchParams.get("lanjut");
     if (slug) { u.searchParams.delete("lanjut"); window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash); }
     const it = readAuthIntent() || (slug ? { view: "product", slug, buy: true } : null);
+    // Membuka ?masuk=1 padahal di browser ini sudah masuk -> jangan tertahan di form masuk.
+    if (!it && u.searchParams.get("masuk") === "1") { go("customer"); return; }
     if (!it) return;
     saveAuthIntent(null);
     setPendingIntent(it);

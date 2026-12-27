@@ -81,6 +81,11 @@ Parameter URL: `?admin=1` (form login admin), `?halaman=<slug>` (landing page ik
   jeda 60 dtk, Ganti email); login dengan email belum terverifikasi juga ke layar ini. Tujuan pembeli disimpan
   `localStorage gs-after-auth` + link verifikasi/Google `?lanjut=<slug>` → setelah masuk produk otomatis ke keranjang
   (`pendingIntent`). Pesan error pembeli lewat `friendlyError`/`authError` (jangan tampilkan teks teknis/Inggris).
+- **Browser dalam aplikasi (Instagram/TikTok/Facebook, Des 2026)**: Google menolak login di sana, jadi `isInAppBrowser()` →
+  `AuthPage` langsung membuka form Daftar email tanpa tombol Google + `OpenInBrowserCard` ("Buka di Chrome" lewat `intent://` di
+  Android, "Salin tautan" di semua HP). Tautannya `?masuk=1&lanjut=<slug>` + UTM/fbclid (penyimpanan browser tidak ikut pindah).
+- `npm run build` TIDAK menangkap komponen yang terhapus (kejadian: `VerifyEmailScreen` hilang di #64, daftar email jadi layar
+  kosong sampai 27 Des 2026). Setelah mengubah halaman masuk, coba daftar + masuk sampai selesai di browser.
 - **Login**: Supabase Auth email+password. Minimal kata sandi `MIN_PASSWORD` = 8 (daftar, reset,
   ganti kata sandi admin; akun lama yang lebih pendek tetap bisa masuk). Trigger DB `handle_new_user()` membuat baris `profiles`.
   `role` = `customer` | `admin` (kolom `role` TIDAK bisa diubah klien; hanya `name, phone, address`).
@@ -111,7 +116,7 @@ Parameter URL: `?admin=1` (form login admin), `?halaman=<slug>` (landing page ik
   `welcome` = "Selamat Datang" sekali per akun pelanggan baru (dibuat ≥5 Nov 2026), dipicu `useEffect` di App saat
   profil dimuat; sekali dijamin kolom `profiles.welcome_email_at` (diisi atomik oleh function). Email daftar/reset
   kata sandi = templat Supabase Auth (Dashboard), bukan dari repo.
-- **Bayar manual**: upload bukti ke bucket privat `payment-proofs` (`<uid>/<orderId>-<ts>.ext`,
+- **Bayar manual**: foto besar dikecilkan di browser (`prepareProofImage`) → upload bukti ke bucket privat `payment-proofs` (`<uid>/<orderId>-<ts>.ext`,
   maks 5 MB) → RPC `attach_payment_proof` → email + Telegram admin → admin "Verifikasi"
   (RPC `admin_update_order_status`) → email "paid".
 - **Saklar metode bayar**: tombol aktif/nonaktif di Admin › Pengaturan › Metode Pembayaran (`payment_methods.enabled`).
