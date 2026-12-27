@@ -387,7 +387,7 @@ const SECTION_MARKER = "__section__";
 
 const FAQ_HOME = [
   { q: "Apakah materi bisa diakses selamanya?", a: "Ya. Setelah pembayaran terverifikasi, produk masuk ke akun kamu dan dapat diakses kapan saja tanpa batas waktu." },
-  { q: "Apakah cocok untuk yang belum pernah pegang gitar?", a: "Cocok. Tersedia kategori Beginner Guitar yang disusun dari nol tanpa asumsi kemampuan sebelumnya." },
+  { q: "Apakah cocok untuk yang belum pernah pegang gitar?", a: "Kelas khusus dari nol (From Zero) masih kami siapkan dan belum dibuka. Kelas yang tersedia sekarang, Secret Of Shredding, cocok kalau kamu sudah bisa memegang gitar. Di dalamnya ada video dasar membaca tablatur dan not balok dari nol." },
   { q: "Metode pembayaran apa saja yang tersedia?", a: "Saat ini pembayaran lewat transfer bank BCA (metode lain akan menyusul). Setelah transfer, unggah bukti pembayaran — materi terbuka di akunmu begitu pembayaran diverifikasi admin, biasanya dalam 1x24 jam pada hari kerja." },
   { q: "Bagaimana jika ada kendala saat belajar?", a: "Kamu dapat menghubungi tim Gitar Sakti lewat kontak WhatsApp atau email yang tertera di bagian bawah halaman." },
 ];
@@ -1121,7 +1121,7 @@ function FounderNote({ p, size = 12, style }) {
   if (!p?.founder) return null;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontFamily: "'Manrope',sans-serif", fontSize: size, fontWeight: 800, color: C.emberLight, lineHeight: 1.35, ...style }}>
-      <Flame size={size + 1} color={C.ember} style={{ flexShrink: 0 }} />Harga {p.founder.slots} Pembeli Pertama · sisa {p.founder.left} slot
+      <Flame size={size + 1} color={C.ember} style={{ flexShrink: 0 }} />Harga {p.founder.slots} Pembeli Pertama
     </span>
   );
 }
@@ -1467,7 +1467,8 @@ const LEGAL_PAGES = {
 const LEGAL_URL = { privacy: "privasi", terms: "syarat", refund: "refund" };
 const LEGAL_FROM_URL = { privasi: "privacy", syarat: "terms", refund: "refund" };
 
-function LegalPage({ slug, go }) {
+function LegalPage({ slug, go, contact }) {
+  const c = contact || {};
   const page = LEGAL_PAGES[slug] || LEGAL_PAGES.terms;
   return (
     <div style={{ maxWidth: 720, margin: "0 auto", padding: "36px 20px 60px" }}>
@@ -1480,6 +1481,15 @@ function LegalPage({ slug, go }) {
           <p key={i} style={{ fontFamily: "'Manrope',sans-serif", fontSize: 14, color: C.muted, lineHeight: 1.7, margin: 0 }}>{p}</p>
         ))}
       </div>
+      {/* Kontak yang dirujuk teks di atas (halaman ini tidak memakai Footer). Data dari Footer situs. */}
+      {(c.whatsapp || c.email) && (
+        <Card style={{ marginTop: 28, padding: 18, display: "flex", flexDirection: "column", gap: 10, fontFamily: "'Manrope',sans-serif", fontSize: 14, color: C.muted }}>
+          <b style={{ color: C.text }}>Kontak Gitar Sakti</b>
+          {c.whatsapp && <a href={waLink(c.whatsapp, "Halo Gitar Sakti, saya mau tanya...")} target="_blank" rel="noopener noreferrer" style={{ color: C.gold, fontWeight: 700, textDecoration: "none" }}>WhatsApp: {c.whatsapp}</a>}
+          {c.email && <a href={`mailto:${c.email}`} style={{ color: C.gold, fontWeight: 700, textDecoration: "none" }}>Email: {c.email}</a>}
+          {c.address && <span style={{ whiteSpace: "pre-line", lineHeight: 1.6 }}>Alamat: {c.address}</span>}
+        </Card>
+      )}
     </div>
   );
 }
@@ -2024,7 +2034,7 @@ function SoonNotify({ p, role, defaultEmail }) {
   );
 }
 
-function ProductPage({ slug, go, addToCart, cart, ownedIds, pendingIds, accessProduct, videoProgress, products, curriculumData, testimonials, addTestimonial, role, onToggleStatus, shipping }) {
+function ProductPage({ slug, go, addToCart, cart, ownedIds, pendingIds, accessProduct, videoProgress, products, curriculumData, testimonials, addTestimonial, role, onToggleStatus, shipping, whatsapp }) {
   const [previewBuyer, setPreviewBuyer] = useState(false);
   const p = products.find((x) => x.slug === slug);
   // Meta Pixel: ViewContent sekali per produk yang dibuka (kelas maupun merchandise).
@@ -2063,8 +2073,10 @@ function ProductPage({ slug, go, addToCart, cart, ownedIds, pendingIds, accessPr
         <span style={{ color: C.text }}>{p.name}</span>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1.3fr 0.9fr", gap: 32 }} className="gs-hero-grid gs-anim-in">
-        <div>
+      <div style={{ display: "grid", gridTemplateColumns: "1.3fr 0.9fr", gridTemplateRows: "auto 1fr", columnGap: 32 }} className="gs-hero-grid gs-product-grid gs-anim-in">
+        {/* Tiga bagian: judul (atas), harga & tombol beli, lalu rincian + ulasan. Di PC kartu harga ada
+            di kolom kanan; di HP urutannya mengikuti kode ini, jadi harga tampil sebelum ulasan. */}
+        <div style={{ minWidth: 0 }}>
           {(() => {
             const embedUrl = toEmbedUrl(p.previewVideo);
             if (embedUrl) {
@@ -2108,54 +2120,9 @@ function ProductPage({ slug, go, addToCart, cart, ownedIds, pendingIds, accessPr
             </div>
             <RichText text={p.desc} style={{ fontFamily: "'Manrope',sans-serif", fontSize: 14.5, color: C.muted, lineHeight: 1.7, marginTop: 16, maxWidth: 620 }} />
           </div>
-
-          {p.learn && p.learn.length > 0 && (
-            <div style={{ marginTop: 28 }}>
-              <h3 style={{ fontFamily: "'Manrope',sans-serif", fontSize: 15, fontWeight: 700, color: C.text }}>Yang akan kamu pelajari</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 12 }} className="gs-grid-2">
-                {p.learn.map((l) => (
-                  <div key={l} style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-                    <Check size={15} color={C.gold} style={{ marginTop: 2, flexShrink: 0 }} />
-                    <span style={{ fontFamily: "'Manrope',sans-serif", fontSize: 13.5, color: C.text }}>{l}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {p.benefits && p.benefits.length > 0 && (
-            <div style={{ marginTop: 26 }}>
-              <h3 style={{ fontFamily: "'Manrope',sans-serif", fontSize: 15, fontWeight: 700, color: C.text }}>Manfaat</h3>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
-                {p.benefits.map((b) => (
-                  <div key={b} style={{ display: "flex", gap: 10 }}><FretDot /><span style={{ fontFamily: "'Manrope',sans-serif", fontSize: 13.5, color: C.muted }}>{b}</span></div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div style={{ marginTop: 32 }}>
-            <h3 style={{ fontFamily: "'Manrope',sans-serif", fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 14 }}>Ulasan Pembeli</h3>
-            <TestimonialSection
-              productId={p.id}
-              owned={owned}
-              reviews={productReviews}
-              onSubmit={addTestimonial}
-              emptyLabel="Belum ada ulasan untuk produk ini. Jadilah pembeli pertama yang berbagi pengalaman!"
-            />
-          </div>
-
-          {related.length > 0 && (
-            <div style={{ marginTop: 40 }}>
-              <h3 style={{ fontFamily: "'Manrope',sans-serif", fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 14 }}>Produk terkait</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }} className="gs-grid-3">
-                {related.map((r) => <ProductCard key={r.id} p={r} onOpen={(s) => go("product", s)} onAdd={addToCart} inCart={cart.includes(r.id)} owned={ownedIds.includes(r.id)} pending={pendingIds?.includes(r.id)} onAccess={accessProduct} videoProgress={videoProgress} curriculumData={curriculumData} role={role} onToggleStatus={onToggleStatus} />)}
-              </div>
-            </div>
-          )}
         </div>
 
-        <div className="gs-anim-in gs-anim-in-2">
+        <div className="gs-product-buy gs-anim-in gs-anim-in-2" style={{ gridColumn: 2, gridRow: "1 / span 2" }}>
           <Card style={{ padding: 22, position: "sticky", top: 90, boxShadow: "0 20px 40px rgba(0,0,0,0.06)" }}>
             {isAdmin && previewBuyer && (
               <button onClick={() => setPreviewBuyer(false)} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", cursor: "pointer", padding: 0, marginBottom: 14 }}>
@@ -2271,7 +2238,61 @@ function ProductPage({ slug, go, addToCart, cart, ownedIds, pendingIds, accessPr
               <span style={{ fontFamily: "'Manrope',sans-serif", fontSize: 11.5, color: C.mutedDark }}>Akses otomatis terbuka setelah pembayaran terverifikasi</span>
             </div>
             )}
+
+            {whatsapp && !owned && !showAdminControls && (
+              <a href={waLink(whatsapp, `Halo Gitar Sakti, saya mau tanya soal ${p.name}...`)} target="_blank" rel="noopener noreferrer"
+                style={{ marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "11px 14px", borderRadius: 999, border: `1px solid ${C.border}`, color: C.text, textDecoration: "none", fontFamily: "'Manrope',sans-serif", fontSize: 13, fontWeight: 700 }}>
+                <MessageCircle size={16} color={C.gold} />Tanya dulu via WhatsApp
+              </a>
+            )}
           </Card>
+        </div>
+
+        <div style={{ minWidth: 0 }}>
+          {p.learn && p.learn.length > 0 && (
+            <div style={{ marginTop: 28 }}>
+              <h3 style={{ fontFamily: "'Manrope',sans-serif", fontSize: 15, fontWeight: 700, color: C.text }}>Yang akan kamu pelajari</h3>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 12 }} className="gs-grid-2">
+                {p.learn.map((l) => (
+                  <div key={l} style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                    <Check size={15} color={C.gold} style={{ marginTop: 2, flexShrink: 0 }} />
+                    <span style={{ fontFamily: "'Manrope',sans-serif", fontSize: 13.5, color: C.text }}>{l}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {p.benefits && p.benefits.length > 0 && (
+            <div style={{ marginTop: 26 }}>
+              <h3 style={{ fontFamily: "'Manrope',sans-serif", fontSize: 15, fontWeight: 700, color: C.text }}>Manfaat</h3>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
+                {p.benefits.map((b) => (
+                  <div key={b} style={{ display: "flex", gap: 10 }}><FretDot /><span style={{ fontFamily: "'Manrope',sans-serif", fontSize: 13.5, color: C.muted }}>{b}</span></div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div style={{ marginTop: 32 }}>
+            <h3 style={{ fontFamily: "'Manrope',sans-serif", fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 14 }}>Ulasan Pembeli</h3>
+            <TestimonialSection
+              productId={p.id}
+              owned={owned}
+              reviews={productReviews}
+              onSubmit={addTestimonial}
+              emptyLabel="Belum ada ulasan untuk produk ini. Jadilah pembeli pertama yang berbagi pengalaman!"
+            />
+          </div>
+
+          {related.length > 0 && (
+            <div style={{ marginTop: 40 }}>
+              <h3 style={{ fontFamily: "'Manrope',sans-serif", fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 14 }}>Produk terkait</h3>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }} className="gs-grid-3">
+                {related.map((r) => <ProductCard key={r.id} p={r} onOpen={(s) => go("product", s)} onAdd={addToCart} inCart={cart.includes(r.id)} owned={ownedIds.includes(r.id)} pending={pendingIds?.includes(r.id)} onAccess={accessProduct} videoProgress={videoProgress} curriculumData={curriculumData} role={role} onToggleStatus={onToggleStatus} />)}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -4047,7 +4068,6 @@ const LP_GENERIC_PROBLEMS = [
 
 const LP_COMPARISON = [
   { label: "Materi Berurutan dari Dasar", us: true, other: "partial" },
-  { label: "Bisa Ditonton Ulang", us: true, other: true },
 ];
 
 const LP_GENERIC_FAQ = [
@@ -4077,7 +4097,7 @@ const LP_EXTRA_DEFAULTS = {
   // Teks-teks di blok harga + countdown (section "Harga Spesial"). Bagian jumlah slot & harga
   // itu sendiri diatur lewat "Edit Promo" di Pengaturan Landing Page, bukan di sini -- ini
   // cuma teksnya saja, silakan sesuaikan gaya bahasanya lewat pensil di halaman.
-  promoActiveNote: "Harga {total} Pembeli Pertama · sisa {sisa} slot",
+  promoActiveNote: "Harga {total} Pembeli Pertama",
   promoExpiredTimeNote: "Harga sudah kembali ke harga normal",
   promoExpiredSlotNote: "Slot harga spesial sudah penuh — harga sudah kembali normal",
   promoOffNote: "Harga Spesial",
@@ -4386,7 +4406,7 @@ function LpMobileBuyBar({ price, anchorPrice, showAnchor, p, promoActive, onBuy,
           {showAnchor && <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 12, color: pal.muted, textDecoration: "line-through", whiteSpace: "nowrap" }}>{rp(anchorPrice)}</span>}
         </div>
         {promoActive && p?.founder ? (
-          <div style={{ fontFamily: "'Manrope',sans-serif", fontSize: 11, fontWeight: 800, color: pal.muted, lineHeight: 1.3 }}>Harga {p.founder.slots} Pembeli Pertama · sisa {p.founder.left} slot</div>
+          <div style={{ fontFamily: "'Manrope',sans-serif", fontSize: 11, fontWeight: 800, color: pal.muted, lineHeight: 1.3 }}>Harga {p.founder.slots} Pembeli Pertama</div>
         ) : (
           <div style={{ fontFamily: "'Manrope',sans-serif", fontSize: 11, color: pal.muted }}>Akses selamanya, sekali bayar</div>
         )}
@@ -6382,6 +6402,14 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const role = profile?.role || null;
+  // Nama & ikon "tambah ke layar utama": admin = "GS Admin", selain itu "Gitar Sakti" (lihat index.html).
+  // Perangkat admin diingat supaya kunjungan berikutnya langsung memakai manifest admin.
+  useEffect(() => {
+    if (!role) return;
+    const admin = role === "admin";
+    try { if (admin) localStorage.setItem("gs-admin-device", "1"); else localStorage.removeItem("gs-admin-device"); } catch (e) { /* penyimpanan diblokir */ }
+    window.__gsAppIdentity?.(admin);
+  }, [role]);
   // Admin sering membiarkan tab terbuka lama (terutama di HP). Saat tab aktif lagi, ambil materi
   // terbaru supaya editor tidak menyimpan ulang salinan lama.
   useEffect(() => {
@@ -7531,6 +7559,8 @@ export default function App() {
           .gs-desktop-nav { display: none !important; }
           .gs-sidebar-logout { display: none !important; }
           .gs-hero-grid { grid-template-columns: 1fr !important; }
+          .gs-product-grid { grid-template-rows: none !important; }
+          .gs-product-buy { grid-column: auto !important; grid-row: auto !important; margin-top: 24px; }
           .gs-grid-2, .gs-grid-3, .gs-grid-4 { grid-template-columns: 1fr 1fr !important; }
           .gs-footer-grid { grid-template-columns: 1fr 1fr !important; }
           .gs-dash-layout { flex-direction: column !important; }
@@ -7554,7 +7584,7 @@ export default function App() {
       <div key={view + (productSlug || "") + (customPageSlug || "")} className="gs-page-enter">
       {view === "home" && <HomePage go={go} openProduct={openProduct} addToCart={addToCart} cart={cartIds} ownedIds={ownedIds} pendingIds={pendingIds} accessProduct={accessProduct} videoProgress={videoProgress} products={shopProducts} curriculumData={curriculumData} content={siteContent} role={role} editMode={editMode} updateSiteContent={updateSiteContent} onToggleStatus={toggleProductStatus} testimonials={testimonials} continueItems={continueItems} onResume={resumeLesson} />}
       {view === "shop" && <ShopPage go={go} openProduct={openProduct} addToCart={addToCart} cart={cartIds} ownedIds={ownedIds} pendingIds={pendingIds} accessProduct={accessProduct} videoProgress={videoProgress} products={shopProducts} curriculumData={curriculumData} content={siteContent} role={role} onToggleStatus={toggleProductStatus} />}
-      {view === "product" && <ProductPage slug={productSlug} go={go} addToCart={addToCart} cart={cartIds} ownedIds={ownedIds} pendingIds={pendingIds} accessProduct={accessProduct} videoProgress={videoProgress} products={shopProducts} curriculumData={curriculumData} testimonials={testimonials} addTestimonial={addTestimonial} role={role} onToggleStatus={toggleProductStatus} shipping={siteContent.shipping} landingPages={landingPages} openLp={(slug) => openLandingPage(slug)} />}
+      {view === "product" && <ProductPage slug={productSlug} go={go} addToCart={addToCart} cart={cartIds} ownedIds={ownedIds} pendingIds={pendingIds} accessProduct={accessProduct} videoProgress={videoProgress} products={shopProducts} curriculumData={curriculumData} testimonials={testimonials} addTestimonial={addTestimonial} role={role} onToggleStatus={toggleProductStatus} shipping={siteContent.shipping} whatsapp={siteContent.footer?.whatsapp} landingPages={landingPages} openLp={(slug) => openLandingPage(slug)} />}
       {view === "cart" && <CartPage go={go} cartProducts={cartProducts} removeFromCart={removeFromCart} updateCartQty={updateCartQty} shipping={siteContent.shipping} coupon={coupon} setCoupon={setCoupon} validateCoupon={validateCoupon} calcDiscount={calcDiscount} />}
       {view === "checkout" && (
         currentAccount ? (
@@ -7571,7 +7601,7 @@ export default function App() {
       {view === "resetpassword" && <ResetPasswordPage go={go} onSubmit={resetPasswordConfirm} />}
       {view === "about" && <AboutPage go={go} content={siteContent.about} footerContent={siteContent.footer} role={role} editMode={editMode} updateSiteContent={updateSiteContent} />}
       {view === "lp" && <LandingPageRouter loading={!landingPagesLoaded || !productsLoaded || !pricingLoaded} lp={landingPages.find((l) => l.slug === lpSlug) || landingPages.find((l) => l.slug === LP_SLUG_ALIASES[lpSlug])} go={go} buyFromLp={buyFromLp} products={shopProducts} testimonials={testimonials} addTestimonial={addTestimonial} ownedIds={ownedIds} pendingIds={pendingIds} role={role} lpEditMode={lpEditMode} setLpEditMode={setLpEditMode} onSaveLp={updateLandingPage} goToAdmin={() => go("admin")} whatsapp={siteContent.footer?.whatsapp} />}
-      {(view === "privacy" || view === "terms" || view === "refund") && <LegalPage slug={view} go={go} />}
+      {(view === "privacy" || view === "terms" || view === "refund") && <LegalPage slug={view} go={go} contact={siteContent.footer} />}
       {view === "custompage" && <CustomPageView slug={customPageSlug} customPages={customPages} products={shopProducts} go={go} openProduct={openProduct} addToCart={addToCart} cart={cartIds} ownedIds={ownedIds} pendingIds={pendingIds} accessProduct={accessProduct} videoProgress={videoProgress} curriculumData={curriculumData} role={role} onToggleStatus={toggleProductStatus} />}
       {view === "customer" && (
         currentAccount ? (
