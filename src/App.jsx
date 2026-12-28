@@ -2166,14 +2166,15 @@ function SoonNotify({ p, role, defaultEmail }) {
   );
 }
 
-function ProductPage({ slug, go, addToCart, cart, ownedIds, pendingIds, accessProduct, videoProgress, products, curriculumData, testimonials, addTestimonial, role, onToggleStatus, shipping, whatsapp }) {
+function ProductPage({ slug, go, addToCart, cart, ownedIds, pendingIds, accessProduct, videoProgress, products, curriculumData, testimonials, addTestimonial, role, onToggleStatus, shipping, whatsapp, pricingLoaded }) {
   const [previewBuyer, setPreviewBuyer] = useState(false);
   const p = products.find((x) => x.slug === slug);
-  // Meta Pixel: ViewContent sekali per produk yang dibuka (kelas maupun merchandise).
+  // Meta Pixel: ViewContent sekali per produk yang dibuka (kelas maupun merchandise). Menunggu harga
+  // dari server (pricingLoaded) supaya nilainya sama dengan harga yang dilihat pembeli.
   useEffect(() => {
-    if (p) trackEvent("ViewContent", { content_ids: [String(p.id)], content_name: p.name, content_type: "product", value: p.price, currency: "IDR" });
+    if (p && pricingLoaded) trackEvent("ViewContent", { content_ids: [String(p.id)], content_name: p.name, content_type: "product", value: p.price, currency: "IDR" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p?.id]);
+  }, [p?.id, pricingLoaded]);
   if (!p) {
     return (
       <div style={{ maxWidth: 520, margin: "0 auto", padding: "80px 20px", textAlign: "center" }}>
@@ -7840,7 +7841,7 @@ export default function App() {
       <div key={view + (productSlug || "") + (customPageSlug || "")} className="gs-page-enter">
       {view === "home" && <HomePage go={go} openProduct={openProduct} addToCart={addToCart} cart={cartIds} ownedIds={ownedIds} pendingIds={pendingIds} accessProduct={accessProduct} videoProgress={videoProgress} products={shopProducts} curriculumData={curriculumData} content={siteContent} role={role} editMode={editMode} updateSiteContent={updateSiteContent} onToggleStatus={toggleProductStatus} testimonials={testimonials} continueItems={continueItems} onResume={resumeLesson} />}
       {view === "shop" && <ShopPage go={go} openProduct={openProduct} addToCart={addToCart} cart={cartIds} ownedIds={ownedIds} pendingIds={pendingIds} accessProduct={accessProduct} videoProgress={videoProgress} products={shopProducts} curriculumData={curriculumData} content={siteContent} role={role} onToggleStatus={toggleProductStatus} />}
-      {view === "product" && <ProductPage slug={productSlug} go={go} addToCart={addToCart} cart={cartIds} ownedIds={ownedIds} pendingIds={pendingIds} accessProduct={accessProduct} videoProgress={videoProgress} products={shopProducts} curriculumData={curriculumData} testimonials={testimonials} addTestimonial={addTestimonial} role={role} onToggleStatus={toggleProductStatus} shipping={siteContent.shipping} whatsapp={siteContent.footer?.whatsapp} landingPages={landingPages} openLp={(slug) => openLandingPage(slug)} />}
+      {view === "product" && <ProductPage pricingLoaded={pricingLoaded} slug={productSlug} go={go} addToCart={addToCart} cart={cartIds} ownedIds={ownedIds} pendingIds={pendingIds} accessProduct={accessProduct} videoProgress={videoProgress} products={shopProducts} curriculumData={curriculumData} testimonials={testimonials} addTestimonial={addTestimonial} role={role} onToggleStatus={toggleProductStatus} shipping={siteContent.shipping} whatsapp={siteContent.footer?.whatsapp} landingPages={landingPages} openLp={(slug) => openLandingPage(slug)} />}
       {view === "cart" && <CartPage go={go} cartProducts={cartProducts} removeFromCart={removeFromCart} updateCartQty={updateCartQty} shipping={siteContent.shipping} coupon={coupon} setCoupon={setCoupon} validateCoupon={validateCoupon} calcDiscount={calcDiscount} />}
       {view === "checkout" && (
         currentAccount ? (
