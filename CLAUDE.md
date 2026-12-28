@@ -173,6 +173,11 @@ Parameter URL: `?admin=1` (form login admin), `?halaman=<slug>` (landing page ik
   Mengubah `fertune_days`/produk FerTune: lewat SQL (form admin tidak punya isian ini). Email "paid" masih berbunyi "Kelas video sudah bisa
   diakses" juga untuk pesanan FerTune (kata-kata email belum diubah; butuh izin Ferdi).
 
+- **Notifikasi pesanan admin (28 Des 2026, diminta Ferdi)**: angka di ikon profil header (`orderAlertCount` = bukti perlu dicek + perlu
+  dikirim + pesanan belum dilihat) + jendela melayang `AdminOrderNotice` ("Pesanan baru dari ..."; beberapa pesanan digabung satu jendela).
+  Diketuk → `openAdminOrders` (Pesanan, tab yang sesuai). "Sudah dilihat/ditutup" disimpan per perangkat di `localStorage gs-admin-pesanan`.
+  Datanya dari `orders` (RLS: hanya admin melihat pesanan orang lain).
+
 - **Meta Pixel** (aktif hanya bila `VITE_META_PIXEL_ID` diisi; `trackEvent(name, params, opts)`). AKTIF sejak 26 Okt 2026:
   "Pixel Gitar Sakti" ID `1242830257352137` (portofolio bisnis Meta "Gitar Sakti"), env Vercel production+preview,
   diuji lewat Uji Peristiwa (PageView/ViewContent masuk). Domain diverifikasi Meta lewat

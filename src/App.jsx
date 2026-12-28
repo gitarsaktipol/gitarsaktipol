@@ -1102,6 +1102,57 @@ function ToastHost() {
   );
 }
 
+/* ---------------- notifikasi pesanan untuk admin ---------------- */
+// Pesanan yang sudah lunas, berisi barang fisik, tapi belum dikirim.
+const needsShipping = (o) => o.payment === "PAID" && !!o.shippingAddress && (!o.fulfillmentStatus || o.fulfillmentStatus === "Dikemas");
+const needsProofCheck = (o) => o.payment === "Pending" && !!o.proofImage;
+// Tab di halaman Pesanan tempat sebuah pesanan tampil.
+const orderTab = (o) => (needsProofCheck(o) ? "perlu-cek" : needsShipping(o) ? "perlu-kirim" : o.payment === "Pending" ? "pending" : o.payment === "PAID" ? "paid" : "semua");
+// Waktu kabar terakhir sebuah pesanan (dibuat / bukti bayar dikirim); 0 = tidak perlu dikabarkan.
+// Pesanan manual yang sudah lunas berarti sudah ditangani admin sendiri, jadi tidak dikabarkan lagi.
+const orderNewsAt = (o, isOnlinePayment) => {
+  if (o.payment === "Pending") return Math.max(Date.parse(o.createdAt) || 0, Date.parse(o.proofAt) || 0);
+  if (o.payment === "PAID" && isOnlinePayment(o)) return Date.parse(o.createdAt) || 0;
+  return 0;
+};
+const ADMIN_NEWS_KEY = "gs-admin-pesanan"; // { seen, closed } dalam milidetik, per perangkat
+const readAdminNews = () => {
+  // Perangkat yang baru pertama kali dipakai hanya mengabarkan pesanan 24 jam terakhir.
+  const base = Date.now() - 24 * 60 * 60 * 1000;
+  try {
+    const v = JSON.parse(localStorage.getItem(ADMIN_NEWS_KEY) || "null");
+    return { seen: Number(v?.seen) || base, closed: Number(v?.closed) || 0 };
+  } catch (e) { return { seen: base, closed: 0 }; }
+};
+// Jendela melayang "Pesanan baru dari ..." (hanya dirender untuk admin). Diketuk = buka halaman Pesanan.
+function AdminOrderNotice({ orders, onOpen, onClose }) {
+  if (!orders.length) return null;
+  const o = orders[0];
+  const name = (x) => (x.customerName || "").trim() || "pembeli";
+  let title, text;
+  if (orders.length > 1) {
+    const names = [...new Set(orders.map(name))];
+    title = `${orders.length} pesanan menunggu dicek`;
+    text = `Dari ${names.slice(0, 2).join(names.length > 2 ? ", " : " dan ")}${names.length > 2 ? `, dan ${names.length - 2} lainnya` : ""}.`;
+  } else {
+    title = o.payment === "PAID" ? `Pesanan dari ${name(o)} sudah lunas` : o.proofImage ? `${name(o)} sudah mengirim bukti bayar` : `Pesanan baru dari ${name(o)}`;
+    text = `${o.items.join(", ")} · ${rp(o.total)}`;
+  }
+  return (
+    <div className="gs-order-notice" role="status" style={{ position: "fixed", top: 82, right: 16, zIndex: 200, width: "min(380px, calc(100vw - 32px))", boxSizing: "border-box", display: "flex", alignItems: "flex-start", background: C.surface, border: `1px solid ${C.gold}`, borderRadius: 18, boxShadow: "0 18px 44px rgba(0,0,0,0.28)", fontFamily: "'Manrope',sans-serif" }}>
+      <button onClick={onOpen} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "flex-start", gap: 12, background: "none", border: "none", padding: "14px 0 14px 14px", textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
+        <span style={{ flexShrink: 0, width: 36, height: 36, borderRadius: "50%", background: `linear-gradient(160deg, ${C.goldLight}, ${C.ember})`, display: "flex", alignItems: "center", justifyContent: "center" }}><Bell size={17} color="#fff" /></span>
+        <span style={{ minWidth: 0, flex: 1 }}>
+          <span style={{ display: "block", fontSize: 14, fontWeight: 800, color: C.text, lineHeight: 1.35, overflowWrap: "anywhere" }}>{title}</span>
+          <span style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", fontSize: 12.5, color: C.muted, lineHeight: 1.5, marginTop: 2, overflowWrap: "anywhere" }}>{text}</span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 800, color: C.gold, marginTop: 7 }}>Yuk, cek sekarang<ArrowRight size={14} /></span>
+        </span>
+      </button>
+      <button onClick={onClose} aria-label="Tutup" style={{ flexShrink: 0, width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", cursor: "pointer" }}><X size={16} color={C.muted} /></button>
+    </div>
+  );
+}
+
 /* ---------------- inline editable text (admin mode) ---------------- */
 function EditableText({ value, onSave, admin, tag = "span", style, area, block }) {
   const Tag = tag;
@@ -1293,7 +1344,7 @@ function ProductCard({ p, onOpen, onAdd, inCart, owned, pending, onAccess, video
 }
 
 /* ---------------- header / footer ---------------- */
-function Header({ view, go, goOrAuth, goToAuth, cartCount, role, accountName, mobileOpen, setMobileOpen, customPages, openCustomPage, customPageSlug, content, editMode, setEditMode, onSaveHeader, goToAddPage, theme, onToggleTheme, onLogout }) {
+function Header({ view, go, goOrAuth, goToAuth, cartCount, role, accountName, mobileOpen, setMobileOpen, customPages, openCustomPage, customPageSlug, content, editMode, setEditMode, onSaveHeader, goToAddPage, theme, onToggleTheme, onLogout, orderAlertCount = 0, onOpenOrders }) {
   // Sudah dibuka sebagai aplikasi terpasang -> tombol tidak perlu tampil.
   const isStandalone = typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true);
   const installPWA = async () => {
@@ -1381,9 +1432,10 @@ function Header({ view, go, goOrAuth, goToAuth, cartCount, role, accountName, mo
             </button>
           )}
           {role ? (
-            <button onClick={() => go(role === "admin" ? "admin" : "customer")} className="gs-icon-btn" style={{ display: "flex", alignItems: "center", gap: 8, background: C.surface2, border: "none", borderRadius: 980, padding: "7px 14px 7px 8px", cursor: "pointer" }}>
+            <button onClick={() => (orderAlertCount > 0 ? onOpenOrders() : go(role === "admin" ? "admin" : "customer"))} title={orderAlertCount > 0 ? `${orderAlertCount} pesanan perlu dicek` : undefined} className="gs-icon-btn" style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, background: C.surface2, border: "none", borderRadius: 980, padding: "7px 14px 7px 8px", cursor: "pointer" }}>
               <span style={{ width: 22, height: 22, borderRadius: "50%", background: `linear-gradient(160deg, ${C.goldLight}, ${C.ember})`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><User size={12} color="#fff" /></span>
               <span style={{ fontFamily: "'Manrope',sans-serif", fontSize: 13, fontWeight: 700, color: C.text }} className="gs-desktop-nav">{role === "admin" ? "Admin" : accountName}</span>
+              {orderAlertCount > 0 && <span className="gs-cart-badge" style={{ position: "absolute", top: -5, right: -4, background: C.ember, color: "#fff", fontSize: 10.5, fontWeight: 800, borderRadius: 999, minWidth: 19, height: 19, padding: "0 5px", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'Manrope',sans-serif" }}>{orderAlertCount > 99 ? "99+" : orderAlertCount}</span>}
             </button>
           ) : (
             <div style={{ display: "flex", gap: 8 }} className="gs-desktop-nav">
@@ -6320,6 +6372,7 @@ export default function App() {
     proofImage: row.proof_image_url,
     proofNote: row.proof_note,
     proofSubmittedAt: row.proof_submitted_at ? formatDateID(new Date(row.proof_submitted_at)) : null,
+    proofAt: row.proof_submitted_at || null,
     paymentMethodId: row.payment_method_id || null,
     lines: (row.items || []).map((it) => ({ id: it.id, name: it.name, price: it.price, qty: it.qty || 1, variant: it.variant || null, type: it.type || null })),
     subtotal: row.subtotal,
@@ -6897,6 +6950,28 @@ export default function App() {
     } catch (e) {}
   };
   const openProduct = (slug) => go("product", slug);
+
+  // ---- Notifikasi pesanan untuk admin: angka di ikon profil + jendela melayang ----
+  // Data berasal dari `orders` yang dibatasi RLS (hanya admin yang menerima pesanan orang lain).
+  const [adminNews, setAdminNews] = useState(readAdminNews);
+  const [orderFilterRequest, setOrderFilterRequest] = useState(null); // { tab } yang diminta notifikasi
+  const saveAdminNews = (next) => {
+    setAdminNews(next);
+    try { localStorage.setItem(ADMIN_NEWS_KEY, JSON.stringify(next)); } catch (e) { /* penyimpanan diblokir */ }
+  };
+  const adminOrders = role === "admin" && ordersUid === session?.user?.id ? orders : [];
+  const newsAt = (o) => orderNewsAt(o, (x) => paymentMethods.find((m) => m.id === x.paymentMethodId)?.type === "midtrans");
+  const unseenOrders = adminOrders.filter((o) => newsAt(o) > adminNews.seen);
+  const noticeOrders = unseenOrders.filter((o) => newsAt(o) > adminNews.closed);
+  const alertOrders = adminOrders.filter((o) => needsProofCheck(o) || needsShipping(o) || unseenOrders.includes(o));
+  const latestNews = () => Math.max(adminNews.seen, ...adminOrders.map(newsAt));
+  const openAdminOrders = () => {
+    const tabs = [...new Set((unseenOrders.length ? unseenOrders : alertOrders).map(orderTab))];
+    if (tabs.length) setOrderFilterRequest({ tab: tabs.length === 1 ? tabs[0] : "semua" });
+    saveAdminNews({ ...adminNews, seen: latestNews() });
+    setAdminSub("orders");
+    if (view === "admin") { setMobileOpen(false); window.scrollTo?.({ top: 0, behavior: "instant" }); } else go("admin");
+  };
   // Buka LearnPage (tampilan pembeli/member) langsung dalam Mode Edit -- ini yang dipakai setelah
   // produk baru dibuat, dan lewat tombol "Kelola Materi" di daftar produk admin.
   const openLearnEditor = (slug) => {
@@ -7595,6 +7670,8 @@ export default function App() {
 
         /* toast */
         .gs-toast { animation: gsToastIn .45s var(--gs-spring) both; }
+        .gs-order-notice { animation: gsNoticeIn .45s var(--gs-spring) both; }
+        @keyframes gsNoticeIn { from { opacity: 0; transform: translateY(-14px) scale(.97); } to { opacity: 1; transform: none; } }
         .gs-toast-out { animation: gsToastOut .35s var(--gs-ease) both; }
         @keyframes gsToastIn { from { opacity: 0; transform: translateY(16px) scale(.96); } to { opacity: 1; transform: none; } }
         @keyframes gsToastOut { to { opacity: 0; transform: translateY(10px) scale(.97); } }
@@ -7757,7 +7834,8 @@ export default function App() {
       `}</style>
 
       <ToastHost />
-      {view !== "lp" && <Header view={view} go={go} goOrAuth={goOrAuth} goToAuth={goToAuth} cartCount={cartCount} role={role} accountName={currentAccount?.name || "Akun"} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} customPages={customPages} openCustomPage={openCustomPage} customPageSlug={customPageSlug} content={siteContent.header} editMode={editMode} setEditMode={setEditMode} onSaveHeader={(data) => updateSiteContent("header", data)} goToAddPage={goToAddPage} theme={theme} onToggleTheme={toggleTheme} onLogout={logout} />}
+      {view !== "lp" && <Header view={view} go={go} goOrAuth={goOrAuth} goToAuth={goToAuth} cartCount={cartCount} role={role} accountName={currentAccount?.name || "Akun"} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} customPages={customPages} openCustomPage={openCustomPage} customPageSlug={customPageSlug} content={siteContent.header} editMode={editMode} setEditMode={setEditMode} onSaveHeader={(data) => updateSiteContent("header", data)} goToAddPage={goToAddPage} theme={theme} onToggleTheme={toggleTheme} onLogout={logout} orderAlertCount={alertOrders.length} onOpenOrders={openAdminOrders} />}
+      {role === "admin" && !mobileOpen && <AdminOrderNotice orders={noticeOrders} onOpen={openAdminOrders} onClose={() => saveAdminNews({ ...adminNews, closed: latestNews() })} />}
 
       <div key={view + (productSlug || "") + (customPageSlug || "")} className="gs-page-enter">
       {view === "home" && <HomePage go={go} openProduct={openProduct} addToCart={addToCart} cart={cartIds} ownedIds={ownedIds} pendingIds={pendingIds} accessProduct={accessProduct} videoProgress={videoProgress} products={shopProducts} curriculumData={curriculumData} content={siteContent} role={role} editMode={editMode} updateSiteContent={updateSiteContent} onToggleStatus={toggleProductStatus} testimonials={testimonials} continueItems={continueItems} onResume={resumeLesson} />}
@@ -7808,7 +7886,7 @@ export default function App() {
         }
         return <LearnPage slug={productSlug} go={go} progress={videoProgress} onMarkComplete={markVideoComplete} current={videoCurrent} setCurrent={setVideoCurrent} products={products} curriculumData={curriculumData} curriculumOutline={curriculumOutline} role={role} learnEditMode={learnEditMode} setLearnEditMode={setLearnEditMode} onSaveProduct={updateProduct} goToAdmin={() => go("admin")} />;
       })()}
-      {view === "admin" && <LoadErrorBoundary><Suspense fallback={<AdminLoading />}><AdminDashboard go={go} sub={adminSub} setSub={setAdminSub} onLogout={logout} products={products} addProduct={addProduct} updateProduct={updateProduct} toggleProductStatus={toggleProductStatus} deleteProduct={deleteProduct} reorderProducts={reorderProducts} curriculumData={curriculumData} curriculumOutline={curriculumOutline} coupons={coupons} addCoupon={addCoupon} deleteCoupon={deleteCoupon} siteContent={siteContent} updateSiteContent={updateSiteContent} customPages={customPages} addCustomPage={addCustomPage} updateCustomPage={updateCustomPage} deleteCustomPage={deleteCustomPage} tampilanSub={tampilanSub} setTampilanSub={setTampilanSub} orders={orders} updateOrderStatus={updateOrderStatus} updateFulfillment={updateFulfillment} bankInfo={bankInfo} updateBankInfo={updateBankInfo} paymentMethods={paymentMethods} addPaymentMethod={addPaymentMethod} updatePaymentMethod={updatePaymentMethod} togglePaymentMethod={togglePaymentMethod} toggleReviewOnly={toggleReviewOnly} deletePaymentMethod={deletePaymentMethod} reorderPaymentMethods={reorderPaymentMethods} onChangeAdminPassword={changeAdminPassword} onExportData={exportAllData} onResetData={resetAllData} totalVisits={totalVisits} countVisitsSince={countVisitsSince} members={members} landingPages={landingPages} addLandingPage={addLandingPage} updateLandingPage={updateLandingPage} deleteLandingPage={deleteLandingPage} openLandingPage={openLandingPage} openLearnEditor={openLearnEditor} /></Suspense></LoadErrorBoundary>}
+      {view === "admin" && <LoadErrorBoundary><Suspense fallback={<AdminLoading />}><AdminDashboard go={go} sub={adminSub} setSub={(k) => (k === "orders" && unseenOrders.length ? openAdminOrders() : setAdminSub(k))} orderAlertCount={alertOrders.length} orderFilterRequest={orderFilterRequest} onLogout={logout} products={products} addProduct={addProduct} updateProduct={updateProduct} toggleProductStatus={toggleProductStatus} deleteProduct={deleteProduct} reorderProducts={reorderProducts} curriculumData={curriculumData} curriculumOutline={curriculumOutline} coupons={coupons} addCoupon={addCoupon} deleteCoupon={deleteCoupon} siteContent={siteContent} updateSiteContent={updateSiteContent} customPages={customPages} addCustomPage={addCustomPage} updateCustomPage={updateCustomPage} deleteCustomPage={deleteCustomPage} tampilanSub={tampilanSub} setTampilanSub={setTampilanSub} orders={orders} updateOrderStatus={updateOrderStatus} updateFulfillment={updateFulfillment} bankInfo={bankInfo} updateBankInfo={updateBankInfo} paymentMethods={paymentMethods} addPaymentMethod={addPaymentMethod} updatePaymentMethod={updatePaymentMethod} togglePaymentMethod={togglePaymentMethod} toggleReviewOnly={toggleReviewOnly} deletePaymentMethod={deletePaymentMethod} reorderPaymentMethods={reorderPaymentMethods} onChangeAdminPassword={changeAdminPassword} onExportData={exportAllData} onResetData={resetAllData} totalVisits={totalVisits} countVisitsSince={countVisitsSince} members={members} landingPages={landingPages} addLandingPage={addLandingPage} updateLandingPage={updateLandingPage} deleteLandingPage={deleteLandingPage} openLandingPage={openLandingPage} openLearnEditor={openLearnEditor} /></Suspense></LoadErrorBoundary>}
       </div>
     </div>
   );
@@ -7816,5 +7894,5 @@ export default function App() {
 
 // Dipakai panel admin (src/AdminDashboard.jsx).
 export {
-  sanitizeTipsHtml, legacyTipsToHtml, Badge, C, CATEGORIES, Card, CopyableField, DashSidebar, DragHandle, FUNNEL, GhostBtn, LP_TEMPLATES, MONTHS_ID, PrimaryBtn, ProductThumb, ProofImage, RichTextEditor, Section, SortableList, StatCard, formatDateID, invokeFn, productStockTotal, rp, stripFretPrefix, supabase, toast, waLink,
+  sanitizeTipsHtml, legacyTipsToHtml, Badge, C, CATEGORIES, Card, CopyableField, DashSidebar, DragHandle, FUNNEL, GhostBtn, LP_TEMPLATES, MONTHS_ID, PrimaryBtn, ProductThumb, ProofImage, RichTextEditor, Section, SortableList, StatCard, formatDateID, invokeFn, needsShipping, productStockTotal, rp, stripFretPrefix, supabase, toast, waLink,
 };
