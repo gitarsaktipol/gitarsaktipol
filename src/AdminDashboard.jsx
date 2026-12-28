@@ -9,7 +9,7 @@ import {
   ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar,
 } from "recharts";
 import {
-  sanitizeTipsHtml, legacyTipsToHtml, Badge, C, CATEGORIES, Card, CopyableField, DashSidebar, DragHandle, FUNNEL, GhostBtn, LP_TEMPLATES, MONTHS_ID, PrimaryBtn, ProductThumb, ProofImage, RichTextEditor, Section, SortableList, StatCard, formatDateID, invokeFn, productStockTotal, rp, stripFretPrefix, supabase, toast, waLink,
+  sanitizeTipsHtml, legacyTipsToHtml, Badge, C, CATEGORIES, Card, CopyableField, DashSidebar, DragHandle, FUNNEL, GhostBtn, LP_TEMPLATES, MONTHS_ID, PrimaryBtn, ProductThumb, ProofImage, RichTextEditor, Section, SortableList, StatCard, formatDateID, invokeFn, needsShipping, productStockTotal, rp, stripFretPrefix, supabase, toast, waLink,
 } from "./App.jsx";
 
 // Form admin untuk mengganti rekening tujuan pembayaran. Perubahan langsung dipakai oleh
@@ -759,7 +759,7 @@ function AdminFertune() {
   );
 }
 
-export function AdminDashboard({ go, sub, setSub, onLogout, products, addProduct, updateProduct, toggleProductStatus, deleteProduct, reorderProducts, curriculumData, curriculumOutline, coupons, addCoupon, deleteCoupon, siteContent, updateSiteContent, customPages, addCustomPage, updateCustomPage, deleteCustomPage, tampilanSub, setTampilanSub, orders, updateOrderStatus, updateFulfillment, bankInfo, updateBankInfo, paymentMethods, addPaymentMethod, updatePaymentMethod, togglePaymentMethod, toggleReviewOnly, deletePaymentMethod, reorderPaymentMethods, onChangeAdminPassword, onExportData, onResetData, totalVisits, countVisitsSince, members, landingPages, addLandingPage, updateLandingPage, deleteLandingPage, openLandingPage, openLearnEditor }) {
+export function AdminDashboard({ go, sub, setSub, orderAlertCount, orderFilterRequest, onLogout, products, addProduct, updateProduct, toggleProductStatus, deleteProduct, reorderProducts, curriculumData, curriculumOutline, coupons, addCoupon, deleteCoupon, siteContent, updateSiteContent, customPages, addCustomPage, updateCustomPage, deleteCustomPage, tampilanSub, setTampilanSub, orders, updateOrderStatus, updateFulfillment, bankInfo, updateBankInfo, paymentMethods, addPaymentMethod, updatePaymentMethod, togglePaymentMethod, toggleReviewOnly, deletePaymentMethod, reorderPaymentMethods, onChangeAdminPassword, onExportData, onResetData, totalVisits, countVisitsSince, members, landingPages, addLandingPage, updateLandingPage, deleteLandingPage, openLandingPage, openLearnEditor }) {
   const [showProductForm, setShowProductForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [showQuickProductForm, setShowQuickProductForm] = useState(false);
@@ -767,7 +767,9 @@ export function AdminDashboard({ go, sub, setSub, onLogout, products, addProduct
   const [merchForm, setMerchForm] = useState(null); // null = tertutup, {} = baru, objek produk = edit
   const [productQuery, setProductQuery] = useState("");
   const [productTypeFilter, setProductTypeFilter] = useState("all");
-  const [orderFilter, setOrderFilter] = useState("perlu-cek");
+  const [orderFilter, setOrderFilter] = useState(orderFilterRequest?.tab || "perlu-cek");
+  // Notifikasi pesanan (App.jsx) meminta tab tempat pesanan barunya tampil.
+  useEffect(() => { if (orderFilterRequest) setOrderFilter(orderFilterRequest.tab); }, [orderFilterRequest]);
   const [detailOrder, setDetailOrder] = useState(null);
   const [showCouponForm, setShowCouponForm] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -784,7 +786,7 @@ export function AdminDashboard({ go, sub, setSub, onLogout, products, addProduct
   const items = [
     { key: "overview", label: "Ringkasan", icon: LayoutDashboard },
     { key: "products", label: "Produk", icon: Package },
-    { key: "orders", label: "Pesanan", icon: ClipboardList, count: orders.filter((o) => (o.payment === "Pending" && o.proofImage) || needsShipping(o)).length },
+    { key: "orders", label: "Pesanan", icon: ClipboardList, count: orderAlertCount },
     { key: "customers", label: "Pelanggan", icon: Users },
     { key: "coupons", label: "Kupon", icon: Tag },
     { key: "analytics", label: "Analitik", icon: BarChart3 },
@@ -1906,9 +1908,6 @@ function ShippingSettingsForm({ value, onSave }) {
     </Card>
   );
 }
-
-// Pesanan yang sudah lunas, berisi barang fisik, tapi belum dikirim.
-const needsShipping = (o) => o.payment === "PAID" && !!o.shippingAddress && (!o.fulfillmentStatus || o.fulfillmentStatus === "Dikemas");
 
 function OrderDetailModal({ order: o, onClose, onShowProof, onConfirmPaid, onUpdateFulfillment }) {
   const [fStatus, setFStatus] = useState(o.fulfillmentStatus || "Dikemas");
