@@ -3985,9 +3985,6 @@ function LearnPage({ slug, go, progress, onMarkComplete, current, setCurrent, pr
                         allowFullScreen
                       />
                     </div>
-                    <p style={{ fontFamily: "'Manrope',sans-serif", fontSize: 11.5, color: C.mutedDark, marginTop: 8 }}>
-                      Video tidak muncul? <a href={video.url} target="_blank" rel="noopener noreferrer" style={{ color: C.gold }}>Buka di tab baru ↗</a>
-                    </p>
                   </div>
                 );
               }
