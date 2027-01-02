@@ -185,7 +185,8 @@ Parameter URL: `?admin=1` (form login admin), `?halaman=<slug>` (landing page ik
   @gitarsaktiadmin_bot (diminta Ferdi). Token bot ditempel Ferdi di Admin › Live Chat (`TelegramBotCard`) → disimpan di `live_chat_config`
   (tanpa policy, hanya service_role) → tekan Start lewat tautan berkode sekali pakai. Selama bot belum tersambung (`live_chat_ready()` = false)
   tombol chat tidak tampil di website. Ferdi menekan **Reply** pada pesannya → webhook → muncul di chat pengunjung (👍 = sampai).
-  Admin: `src/AdminLiveChat.jsx`. Balasan baru teks saja.
+  Admin: `src/AdminLiveChat.jsx` = tempat utama membalas saat chat banyak (Telegram cadangan saat Ferdi tidak bawa laptop), bergaya
+  WhatsApp Web: daftar kiri + chat kanan; di HP chat layar penuh (portal) dan tombol Back HP kembali ke daftar. Balasan baru teks saja.
 
 - **Meta Pixel** (aktif hanya bila `VITE_META_PIXEL_ID` diisi; `trackEvent(name, params, opts)`). AKTIF sejak 26 Okt 2026:
   "Pixel Gitar Sakti" ID `1242830257352137` (portofolio bisnis Meta "Gitar Sakti"), env Vercel production+preview,
