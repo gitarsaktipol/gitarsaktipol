@@ -3068,7 +3068,29 @@ function GoogleSignInButton({ onGoogle, onGoogleToken, onError, mode = "login" }
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState(false); // tombol Google sudah ditekan tapi belum masuk -> tonjolkan cara lain
   const hintTimer = useRef(null);
-  useEffect(() => () => clearTimeout(hintTimer.current), []);
+  const tries = useRef(0);
+  const openedAt = useRef(0);
+  // Catat apakah jendela Google benar-benar terbuka (skrip Google membukanya lewat window.open halaman ini).
+  useEffect(() => {
+    const original = window.open;
+    const watched = function (...args) {
+      const w = original.apply(window, args);
+      if (w && String(args[0] || "").startsWith("https://accounts.google.com/")) openedAt.current = Date.now();
+      return w;
+    };
+    window.open = watched;
+    return () => { if (window.open === watched) window.open = original; clearTimeout(hintTimer.current); };
+  }, []);
+  // Cadangan hanya muncul kalau jendela Google tidak terbuka dalam 3 detik, atau pembeli sudah menekan
+  // tombol Google dua kali dan belum masuk.
+  const watchGoogleWindow = () => {
+    clearTimeout(hintTimer.current);
+    tries.current += 1;
+    const start = Date.now();
+    hintTimer.current = setTimeout(() => {
+      if (tries.current > 1 || openedAt.current < start - 1000) setHint(true);
+    }, 3000);
+  };
   // Kembali dari halaman Google dengan tombol Back HP: halaman dipulihkan apa adanya, jadi buka lagi tombolnya.
   useEffect(() => {
     const back = (e) => { if (e.persisted) setBusy(false); };
@@ -3112,7 +3134,7 @@ function GoogleSignInButton({ onGoogle, onGoogleToken, onError, mode = "login" }
           logo_alignment: "center",
           width: w,
           locale: "id",
-          click_listener: () => { clearTimeout(hintTimer.current); hintTimer.current = setTimeout(() => setHint(true), 3000); },
+          click_listener: watchGoogleWindow,
         });
         setGis("ready");
       } catch (e) {
@@ -3145,9 +3167,9 @@ function GoogleSignInButton({ onGoogle, onGoogleToken, onError, mode = "login" }
           </button>
         )}
       </div>
-      {/* Tombol resmi Google bisa terkunci ke satu akun ("Lanjutkan sebagai ..."), jadi selalu sediakan daftar semua akun. */}
-      {gis === "ready" && onGoogle && !busy && (
-        <button type="button" onClick={clickFallback} className="gs-btn" style={{ width: "100%", marginTop: 10, padding: "11px 16px", borderRadius: 980, border: `1px solid ${hint ? C.gold : C.border}`, background: C.surface2, color: C.text, cursor: "pointer", fontFamily: "'Manrope',sans-serif", fontSize: 13, fontWeight: 700 }}>{hint ? "Pilihan akun Google tidak muncul? Ketuk di sini" : "Pakai akun Google lain"}</button>
+      {/* Hanya satu tombol Google. Cadangan ini lewat alamat Supabase, jadi jangan ditampilkan kalau tidak perlu. */}
+      {gis === "ready" && hint && onGoogle && !busy && (
+        <button type="button" onClick={clickFallback} className="gs-btn" style={{ width: "100%", marginTop: 10, padding: "11px 16px", borderRadius: 980, border: `1px solid ${C.gold}`, background: C.surface2, color: C.text, cursor: "pointer", fontFamily: "'Manrope',sans-serif", fontSize: 13, fontWeight: 700 }}>Pilihan akun Google tidak muncul? Ketuk di sini</button>
       )}
       <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0" }}>
         <span style={{ flex: 1, height: 1, background: C.border }} />
