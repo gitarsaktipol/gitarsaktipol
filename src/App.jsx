@@ -3066,6 +3066,9 @@ function GoogleSignInButton({ onGoogle, onGoogleToken, onError, mode = "login" }
   const [enabled, setEnabled] = useState(false);
   const [gis, setGis] = useState("loading"); // "loading" | "ready" | "fallback"
   const [busy, setBusy] = useState(false);
+  const [hint, setHint] = useState(false); // tombol Google sudah ditekan tapi belum masuk -> tonjolkan cara lain
+  const hintTimer = useRef(null);
+  useEffect(() => () => clearTimeout(hintTimer.current), []);
   const boxRef = useRef(null);
   const dark = themeState.mode === "dark";
   useEffect(() => { let on = true; googleEnabled().then((v) => on && setEnabled(v)); return () => { on = false; }; }, []);
@@ -3080,7 +3083,9 @@ function GoogleSignInButton({ onGoogle, onGoogleToken, onError, mode = "login" }
         g.accounts.id.initialize({
           client_id: GOOGLE_CLIENT_ID,
           nonce: nonce.hashed,
-          use_fedcm_for_button: true,
+          // Jangan pakai FedCM untuk tombol: di mode penyamaran (atau HP tanpa akun Google aktif) ia gagal
+          // diam-diam, tidak ada yang muncul. Jendela Google biasa selalu tampil, termasuk untuk mengetik email.
+          use_fedcm_for_button: false,
           itp_support: true,
           context: mode === "register" ? "signup" : "signin",
           callback: async (resp) => {
@@ -3101,6 +3106,7 @@ function GoogleSignInButton({ onGoogle, onGoogleToken, onError, mode = "login" }
           logo_alignment: "center",
           width: w,
           locale: "id",
+          click_listener: () => { clearTimeout(hintTimer.current); hintTimer.current = setTimeout(() => setHint(true), 3000); },
         });
         setGis("ready");
       } catch (e) {
@@ -3133,9 +3139,11 @@ function GoogleSignInButton({ onGoogle, onGoogleToken, onError, mode = "login" }
           </button>
         )}
       </div>
-      {gis === "ready" && onGoogle && (
+      {gis === "ready" && onGoogle && !busy && (hint ? (
+        <button type="button" onClick={clickFallback} className="gs-btn" style={{ width: "100%", marginTop: 10, padding: "11px 16px", borderRadius: 980, border: `1px solid ${C.gold}`, background: C.surface2, color: C.text, cursor: "pointer", fontFamily: "'Manrope',sans-serif", fontSize: 13, fontWeight: 700 }}>Pilihan akun Google tidak muncul? Ketuk di sini</button>
+      ) : (
         <button type="button" onClick={busy ? undefined : clickFallback} style={{ display: "block", margin: "8px auto 0", background: "none", border: "none", cursor: "pointer", color: C.mutedDark, fontFamily: "'Manrope',sans-serif", fontSize: 11.5, fontWeight: 600, padding: 0 }}>Tombol Google tidak bisa? Coba cara lain</button>
-      )}
+      ))}
       <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0" }}>
         <span style={{ flex: 1, height: 1, background: C.border }} />
         <span style={{ fontFamily: "'Manrope',sans-serif", fontSize: 12, color: C.mutedDark }}>atau pakai email</span>
