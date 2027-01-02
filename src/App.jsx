@@ -3069,6 +3069,12 @@ function GoogleSignInButton({ onGoogle, onGoogleToken, onError, mode = "login" }
   const [hint, setHint] = useState(false); // tombol Google sudah ditekan tapi belum masuk -> tonjolkan cara lain
   const hintTimer = useRef(null);
   useEffect(() => () => clearTimeout(hintTimer.current), []);
+  // Kembali dari halaman Google dengan tombol Back HP: halaman dipulihkan apa adanya, jadi buka lagi tombolnya.
+  useEffect(() => {
+    const back = (e) => { if (e.persisted) setBusy(false); };
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, []);
   const boxRef = useRef(null);
   const dark = themeState.mode === "dark";
   useEffect(() => { let on = true; googleEnabled().then((v) => on && setEnabled(v)); return () => { on = false; }; }, []);
@@ -3139,11 +3145,10 @@ function GoogleSignInButton({ onGoogle, onGoogleToken, onError, mode = "login" }
           </button>
         )}
       </div>
-      {gis === "ready" && onGoogle && !busy && (hint ? (
-        <button type="button" onClick={clickFallback} className="gs-btn" style={{ width: "100%", marginTop: 10, padding: "11px 16px", borderRadius: 980, border: `1px solid ${C.gold}`, background: C.surface2, color: C.text, cursor: "pointer", fontFamily: "'Manrope',sans-serif", fontSize: 13, fontWeight: 700 }}>Pilihan akun Google tidak muncul? Ketuk di sini</button>
-      ) : (
-        <button type="button" onClick={busy ? undefined : clickFallback} style={{ display: "block", margin: "8px auto 0", background: "none", border: "none", cursor: "pointer", color: C.mutedDark, fontFamily: "'Manrope',sans-serif", fontSize: 11.5, fontWeight: 600, padding: 0 }}>Tombol Google tidak bisa? Coba cara lain</button>
-      ))}
+      {/* Tombol resmi Google bisa terkunci ke satu akun ("Lanjutkan sebagai ..."), jadi selalu sediakan daftar semua akun. */}
+      {gis === "ready" && onGoogle && !busy && (
+        <button type="button" onClick={clickFallback} className="gs-btn" style={{ width: "100%", marginTop: 10, padding: "11px 16px", borderRadius: 980, border: `1px solid ${hint ? C.gold : C.border}`, background: C.surface2, color: C.text, cursor: "pointer", fontFamily: "'Manrope',sans-serif", fontSize: 13, fontWeight: 700 }}>{hint ? "Pilihan akun Google tidak muncul? Ketuk di sini" : "Pakai akun Google lain"}</button>
+      )}
       <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0" }}>
         <span style={{ flex: 1, height: 1, background: C.border }} />
         <span style={{ fontFamily: "'Manrope',sans-serif", fontSize: 12, color: C.mutedDark }}>atau pakai email</span>
@@ -6813,7 +6818,7 @@ export default function App() {
   const loginWithGoogle = async () => {
     const intent = redirectAfterAuth || readAuthIntent();
     if (intent) saveAuthIntent(intent);
-    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: authReturnUrl(intent) } });
+    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: authReturnUrl(intent), queryParams: { prompt: "select_account" } } });
     if (error) return { ok: false, error: authError(error, "Masuk dengan Google belum berhasil. Coba lagi.") };
     return { ok: true };
   };
