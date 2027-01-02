@@ -178,6 +178,15 @@ Parameter URL: `?admin=1` (form login admin), `?halaman=<slug>` (landing page ik
   Diketuk → `openAdminOrders` (Pesanan, tab yang sesuai). "Sudah dilihat/ditutup" disimpan per perangkat di `localStorage gs-admin-pesanan`.
   Datanya dari `orders` (RLS: hanya admin melihat pesanan orang lain).
 
+- **Live chat (2 Jan 2027, diminta Ferdi, meniru chat konseling di website-gereja)**: tombol melayang `src/LiveChat.jsx` (lazy; semua halaman
+  kecuali admin) → RPC `live_chat_send`/`live_chat_fetch` (WAJIB masuk akun, diminta Ferdi; satu percakapan per akun, cek
+  balasan tiap 4 dtk saat terbuka/30 dtk saat tertutup) → tabel `live_chat_threads`/`live_chat_messages` → trigger pg_net → Edge Function
+  `live-chat` (verify_jwt=false, kunci di `live_chat_config`) → bot Telegram KHUSUS live chat, terpisah dari bot laporan pembelian
+  @gitarsaktiadmin_bot (diminta Ferdi). Token bot ditempel Ferdi di Admin › Live Chat (`TelegramBotCard`) → disimpan di `live_chat_config`
+  (tanpa policy, hanya service_role) → tekan Start lewat tautan berkode sekali pakai. Selama bot belum tersambung (`live_chat_ready()` = false)
+  tombol chat tidak tampil di website. Ferdi menekan **Reply** pada pesannya → webhook → muncul di chat pengunjung (👍 = sampai).
+  Admin: `src/AdminLiveChat.jsx`. Balasan baru teks saja.
+
 - **Meta Pixel** (aktif hanya bila `VITE_META_PIXEL_ID` diisi; `trackEvent(name, params, opts)`). AKTIF sejak 26 Okt 2026:
   "Pixel Gitar Sakti" ID `1242830257352137` (portofolio bisnis Meta "Gitar Sakti"), env Vercel production+preview,
   diuji lewat Uji Peristiwa (PageView/ViewContent masuk). Domain diverifikasi Meta lewat
@@ -207,6 +216,7 @@ dipanggil" untuk fungsi ini memang disengaja).
 
 Edge Functions (`supabase/functions/`): `send-order-email` (Resend), `notify-telegram`,
 `youtube-import` (+`lib.ts`), `midtrans-create-transaction`, `midtrans-webhook`, `delete-account`,
+`live-chat` (jembatan chat website ↔ Telegram),
 `fertune-play-verify` (verify_jwt=false; cek token langganan Premium FerTune ke Google Play Developer API, acknowledge,
 catat ke `fertune_purchases` per nomor pesanan; dipanggil aplikasi FerTune, Nov 2026).
 Secrets: `SITE_URL`, `RESEND_API_KEY`, `FROM_EMAIL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`,

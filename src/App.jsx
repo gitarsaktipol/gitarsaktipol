@@ -24,6 +24,7 @@ class LoadErrorBoundary extends React.Component {
   componentDidCatch(error) { console.error("Gagal memuat bagian halaman:", error); }
   render() {
     if (!this.state.error) return this.props.children;
+    if (this.props.silent) return null;
     return (
       <div style={{ minHeight: "60vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, padding: 24, textAlign: "center", fontFamily: "'Manrope',sans-serif" }}>
         <p style={{ fontSize: 15, fontWeight: 700, color: C.text, margin: 0 }}>Halaman gagal dimuat.</p>
@@ -37,6 +38,8 @@ class LoadErrorBoundary extends React.Component {
 const AdminDashboard = lazy(() => loadAdmin().then((m) => ({ default: m.AdminDashboard })));
 const YoutubeImportModal = lazy(() => loadAdmin().then((m) => ({ default: m.YoutubeImportModal })));
 const TipsEditor = lazy(() => loadAdmin().then((m) => ({ default: m.TipsEditor })));
+// Live chat pengunjung: diunduh terpisah; kalau gagal dimuat, website tetap jalan tanpa tombol chat.
+const LiveChat = lazy(() => import("./LiveChat.jsx").catch(() => ({ default: () => null })));
 function AdminLoading() {
   return <div style={{ padding: "80px 20px", textAlign: "center", fontFamily: "'Manrope',sans-serif", fontSize: 13, color: C.muted }}>Memuat panel admin...</div>;
 }
@@ -1563,6 +1566,7 @@ const LEGAL_PAGES = {
     title: "KEBIJAKAN PRIVASI",
     body: [
       "Gitar Sakti mengumpulkan data yang kamu berikan saat mendaftar dan checkout: nama, email, nomor WhatsApp, alamat pengiriman (khusus barang fisik), serta bukti transfer yang diunggah bila kamu membayar lewat transfer manual BCA.",
+      "Bila kamu memakai live chat di website, kami menyimpan nama, email akun, dan isi pesanmu supaya bisa dibalas. Pesannya diteruskan ke admin Gitar Sakti lewat aplikasi Telegram.",
       "Data ini digunakan untuk memproses pesanan, memverifikasi pembayaran, memberikan akses ke produk yang kamu beli, dan menghubungi kamu terkait pesanan. Data pribadi kamu tidak kami jual.",
       "Saat ini pembayaran yang tersedia adalah transfer manual ke rekening BCA Gitar Sakti; metode lain akan menyusul. Bila nanti pembayaran otomatis lewat Midtrans (PT Midtrans, penyedia payment gateway berizin Bank Indonesia) diaktifkan, untuk pembayaran lewat cara itu kami mengirim nama, email, nomor WhatsApp, Order ID, daftar produk, dan jumlah tagihan ke Midtrans. Data pembayaran yang kamu masukkan di jendela Midtrans (mis. nomor kartu atau akun e-wallet) diproses langsung oleh Midtrans dan tidak disimpan oleh Gitar Sakti.",
       "Kami memakai penyedia layanan pihak ketiga (hosting, database, dan pengiriman email) yang memproses data atas nama kami. Kami juga dapat memakai alat pengukur iklan seperti Meta Pixel, yang mengirim data aktivitas di situs (mis. halaman atau produk yang dilihat, dimasukkan ke keranjang, atau checkout) ke penyedia tersebut untuk mengukur dan menyempurnakan iklan. Nama, email, nomor WhatsApp, dan bukti transfer kamu tidak kami bagikan untuk keperluan iklan.",
@@ -6985,6 +6989,10 @@ export default function App() {
       window.history.pushState({ view: "learn", productSlug: slug, customPageSlug, lpSlug }, "");
     } catch (e) {}
   };
+  // Halaman tempat pengunjung memulai live chat (ditampilkan ke admin).
+  const liveChatPage = view === "product" || view === "learn" ? products.find((p) => p.slug === productSlug)?.name || "Produk"
+    : view === "lp" ? `Landing page ${lpSlug || ""}`.trim()
+    : ({ home: "Beranda", shop: "Produk", cart: "Keranjang", checkout: "Checkout", paymentconfirm: "Pembayaran", auth: "Masuk / Daftar", customer: "Dasbor pembeli", about: "Tentang" })[view] || "Halaman lain";
   const currentAccount = role === "customer" && profile ? { name: profile.name, email: profile.email, phone: profile.phone } : null;
   // PENTING: orders sudah otomatis terbatas ke milik customer yang login (lewat RLS di database),
   // jadi tidak perlu filter manual lagi di sini — beda dengan versi localStorage sebelumnya yang
@@ -7829,11 +7837,30 @@ export default function App() {
           .gs-hero-title { font-size: 32px !important; }
         }
         @media (min-width: 861px) { .gs-mobile-toggle { display: none !important; } }
+        .gs-livechat-fab { position: fixed; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 150; display: flex; align-items: center; gap: 10px; }
+        .gs-has-buybar .gs-livechat-fab { bottom: calc(88px + env(safe-area-inset-bottom)); }
+        .gs-livechat-btn { position: relative; width: 56px; height: 56px; border: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,0.28); transition: transform .15s ease; }
+        .gs-livechat-btn:active { transform: scale(.93); }
+        .gs-livechat-bubble { max-width: 210px; padding: 10px 14px; border-radius: 16px 16px 4px 16px; font-size: 13px; line-height: 1.4; text-align: left; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,0.2); animation: gsFadeInUp .3s ease both; }
+        .gs-livechat-panel { position: fixed; right: 16px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 151; width: 360px; height: auto; max-height: min(560px, calc(100dvh - 110px)); border-radius: 22px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 18px 50px rgba(0,0,0,0.35); animation: gsFadeInUp .22s ease both; }
+        .gs-livechat-panel:has(textarea) { height: min(560px, calc(100dvh - 110px)); }
+        @media (max-width: 560px) {
+          .gs-livechat-panel { left: 10px; right: 10px; width: auto; bottom: calc(10px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 20px); }
+          .gs-livechat-panel:has(textarea) { height: min(600px, calc(100dvh - 20px)); }
+          .gs-livechat-fab.is-open { display: none; }
+        }
       `}</style>
 
       <ToastHost />
       {view !== "lp" && <Header view={view} go={go} goOrAuth={goOrAuth} goToAuth={goToAuth} cartCount={cartCount} role={role} accountName={currentAccount?.name || "Akun"} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} customPages={customPages} openCustomPage={openCustomPage} customPageSlug={customPageSlug} content={siteContent.header} editMode={editMode} setEditMode={setEditMode} onSaveHeader={(data) => updateSiteContent("header", data)} goToAddPage={goToAddPage} theme={theme} onToggleTheme={toggleTheme} onLogout={logout} orderAlertCount={alertOrders.length} onOpenOrders={openAdminOrders} />}
       {role === "admin" && !mobileOpen && <AdminOrderNotice orders={noticeOrders} onOpen={openAdminOrders} onClose={() => saveAdminNews({ ...adminNews, closed: latestNews() })} />}
+
+      {role !== "admin" && view !== "admin" && !mobileOpen && (
+        <LoadErrorBoundary silent><Suspense fallback={null}>
+          <LiveChat uid={currentAccount ? profile?.id || null : null} accountName={currentAccount?.name} whatsapp={siteContent.footer?.whatsapp} email={siteContent.footer?.email}
+            greet={["home", "shop", "product", "lp"].includes(view)} pageLabel={liveChatPage} onAuth={goToAuth} />
+        </Suspense></LoadErrorBoundary>
+      )}
 
       <div key={view + (productSlug || "") + (customPageSlug || "")} className="gs-page-enter">
       {view === "home" && <HomePage go={go} openProduct={openProduct} addToCart={addToCart} cart={cartIds} ownedIds={ownedIds} pendingIds={pendingIds} accessProduct={accessProduct} videoProgress={videoProgress} products={shopProducts} curriculumData={curriculumData} content={siteContent} role={role} editMode={editMode} updateSiteContent={updateSiteContent} onToggleStatus={toggleProductStatus} testimonials={testimonials} continueItems={continueItems} onResume={resumeLesson} />}
@@ -7890,7 +7917,7 @@ export default function App() {
   );
 }
 
-// Dipakai panel admin (src/AdminDashboard.jsx).
+// Dipakai panel admin (src/AdminDashboard.jsx) dan live chat (src/LiveChat.jsx).
 export {
-  sanitizeTipsHtml, legacyTipsToHtml, Badge, C, CATEGORIES, Card, CopyableField, DashSidebar, DragHandle, FUNNEL, GhostBtn, LP_TEMPLATES, MONTHS_ID, PrimaryBtn, ProductThumb, ProofImage, RichTextEditor, Section, SortableList, StatCard, formatDateID, invokeFn, needsShipping, productStockTotal, rp, stripFretPrefix, supabase, toast, waLink,
+  sanitizeTipsHtml, legacyTipsToHtml, Badge, C, CATEGORIES, Card, CopyableField, DashSidebar, DragHandle, FUNNEL, GhostBtn, LP_TEMPLATES, MONTHS_ID, PrimaryBtn, ProductThumb, ProofImage, RichTextEditor, Section, SortableList, StatCard, formatDateID, friendlyError, invokeFn, needsShipping, productStockTotal, rp, stripFretPrefix, supabase, toast, waLink,
 };
