@@ -3,7 +3,7 @@
 // Komponen & helper bersama diambil dari App.jsx.
 import React, { useState, useEffect, useRef } from "react";
 import {
-  X, Search, ShoppingCart, Star, PlayCircle, Check, ChevronRight, LogOut, LayoutDashboard, Package, ClipboardList, Users, Tag, BarChart3, Settings, TrendingUp, DollarSign, ShoppingBag, Plus, Trash2, Pencil, ArrowRight, ArrowLeft, Eye, Filter, Music, Download, CreditCard, QrCode, Wallet, ShieldCheck, Youtube, Instagram, Copy, Landmark, Image as ImageIcon, ToggleLeft, ToggleRight, Truck, Shirt, ImagePlus, RotateCcw, Play, Bold, Italic, Underline, Heading, List, ListOrdered, RemoveFormatting, Quote, Link2
+  X, Search, ShoppingCart, Star, PlayCircle, Check, ChevronRight, LogOut, LayoutDashboard, Package, ClipboardList, Users, Tag, BarChart3, Settings, TrendingUp, DollarSign, ShoppingBag, Plus, Trash2, Pencil, ArrowRight, ArrowLeft, Eye, Filter, Music, Download, CreditCard, QrCode, Wallet, ShieldCheck, Youtube, Instagram, Copy, Landmark, Image as ImageIcon, ToggleLeft, ToggleRight, Truck, Shirt, ImagePlus, RotateCcw, Play, Bold, Italic, Underline, Heading, List, ListOrdered, RemoveFormatting, Quote, Link2, MessageCircle,
 } from "lucide-react";
 import {
   ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar,
@@ -11,6 +11,7 @@ import {
 import {
   sanitizeTipsHtml, legacyTipsToHtml, Badge, C, CATEGORIES, Card, CopyableField, DashSidebar, DragHandle, FUNNEL, GhostBtn, LP_TEMPLATES, MONTHS_ID, PrimaryBtn, ProductThumb, ProofImage, RichTextEditor, Section, SortableList, StatCard, formatDateID, invokeFn, needsShipping, productStockTotal, rp, stripFretPrefix, supabase, toast, waLink,
 } from "./App.jsx";
+import { AdminLiveChat, useLiveChatUnread } from "./AdminLiveChat.jsx";
 
 // Form admin untuk mengganti rekening tujuan pembayaran. Perubahan langsung dipakai oleh
 // halaman konfirmasi pembayaran customer (PaymentConfirmationPage) begitu disimpan.
@@ -783,10 +784,12 @@ export function AdminDashboard({ go, sub, setSub, orderAlertCount, orderFilterRe
   const [adLinksLp, setAdLinksLp] = useState(null);
   const [editingLp, setEditingLp] = useState(null);
   const [deleteLpTarget, setDeleteLpTarget] = useState(null);
+  const [liveChatUnread, refreshLiveChatUnread] = useLiveChatUnread();
   const items = [
     { key: "overview", label: "Ringkasan", icon: LayoutDashboard },
     { key: "products", label: "Produk", icon: Package },
     { key: "orders", label: "Pesanan", icon: ClipboardList, count: orderAlertCount },
+    { key: "livechat", label: "Live Chat", icon: MessageCircle, count: liveChatUnread },
     { key: "customers", label: "Pelanggan", icon: Users },
     { key: "coupons", label: "Kupon", icon: Tag },
     { key: "analytics", label: "Analitik", icon: BarChart3 },
@@ -1094,6 +1097,7 @@ export function AdminDashboard({ go, sub, setSub, orderAlertCount, orderFilterRe
           </div>
         )}
 
+        {sub === "livechat" && <AdminLiveChat onUnreadChange={refreshLiveChatUnread} />}
         {sub === "customers" && (() => {
           // Semua akun terdaftar (termasuk yang belum pernah beli — ini "leads" untuk di-follow up).
           const customerMap = {};
