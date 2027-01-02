@@ -2,7 +2,7 @@
 // Balasan juga bisa lewat Telegram (Reply pada pesan Live Chat); keduanya tercatat di tabel yang sama.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, MessageCircle, RotateCcw, Send, Trash2 } from "lucide-react";
-import { C, Card, supabase, toast } from "./App.jsx";
+import { C, Card, invokeFn, supabase, toast } from "./App.jsx";
 
 const FONT = "'Manrope',sans-serif";
 const waktu = (iso) => {
@@ -24,6 +24,79 @@ export function useLiveChatUnread() {
     return () => clearInterval(id);
   }, [load]);
   return [n, load];
+}
+
+// Menyambungkan bot Telegram khusus live chat (terpisah dari bot laporan pembelian). Token hanya dikirim ke
+// Edge Function `live-chat` dan tidak pernah dikembalikan ke browser.
+function TelegramBotCard() {
+  const [st, setSt] = useState(null);
+  const [failed, setFailed] = useState("");
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [openForm, setOpenForm] = useState(false);
+  const [askOff, setAskOff] = useState(false);
+  const call = useCallback(async (body, quiet) => {
+    if (!quiet) setBusy(true);
+    const r = await invokeFn("live-chat", body);
+    if (!quiet) setBusy(false);
+    if (!r.ok) { if (!quiet) setFailed(r.error); return false; }
+    setFailed(""); setSt(r.data);
+    return true;
+  }, []);
+  useEffect(() => { call({ action: "status" }); }, [call]);
+  // Menunggu Ferdi menekan Start di Telegram: cek sendiri sampai tersambung.
+  const waiting = !!st?.link_code;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const id = setInterval(() => { if (document.visibilityState === "visible") call({ action: "status" }, true); }, 4000);
+    return () => clearInterval(id);
+  }, [waiting, call]);
+
+  const t = { fontFamily: FONT, fontSize: 13, color: C.text, lineHeight: 1.65 };
+  const solid = { display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "11px 16px", borderRadius: 99, border: "none", background: C.gold, color: "#161019", fontFamily: FONT, fontSize: 13, fontWeight: 800, cursor: "pointer", textDecoration: "none" };
+  const plain = { ...solid, padding: "8px 12px", fontSize: 12, fontWeight: 700, background: "transparent", color: C.text, border: `1px solid ${C.border}` };
+  const err = failed && <p role="alert" style={{ ...t, color: C.ember, margin: "10px 0 0" }}>{failed}</p>;
+  if (!st) return <Card style={{ padding: 16, marginBottom: 16 }}><div style={{ ...t, color: C.muted }}>{failed ? "Status Telegram gagal dimuat." : "Memeriksa sambungan Telegram..."}</div>{failed && <button onClick={() => call({ action: "status" })} style={{ ...plain, marginTop: 10 }}>Coba lagi</button>}</Card>;
+  const showForm = !st.bot || openForm;
+  return (
+    <Card style={{ padding: 16, marginBottom: 16, border: `1px solid ${st.connected ? C.border : C.gold}` }}>
+      {st.connected && !showForm && (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          <div style={{ ...t, flex: "1 1 200px" }}><b>Telegram tersambung</b><br /><span style={{ color: C.muted }}>Pesan masuk ke @{st.bot}{st.chat ? ` (${st.chat})` : ""}. Tombol chat tampil di website.</span></div>
+          <button onClick={() => { setOpenForm(true); setAskOff(false); }} style={plain}>Ganti bot</button>
+          <button onClick={() => setAskOff(true)} style={{ ...plain, color: C.ember }}>Putuskan</button>
+          {askOff && <div style={{ ...t, flex: "1 1 100%", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}><span style={{ flex: "1 1 200px" }}>Putuskan bot? Tombol chat di website ikut hilang sampai bot disambungkan lagi.</span><button disabled={busy} onClick={async () => { if (await call({ action: "disconnect" })) setAskOff(false); }} style={{ ...plain, color: C.ember }}>Ya, putuskan</button><button onClick={() => setAskOff(false)} style={plain}>Batal</button></div>}
+        </div>
+      )}
+      {!showForm && waiting && (
+        <div style={t}>
+          <b>Langkah terakhir</b>
+          <p style={{ margin: "6px 0 12px" }}>Buka bot @{st.bot} di Telegram lewat tombol ini, lalu tekan <b>Start</b> (Mulai).</p>
+          <a href={`https://t.me/${st.bot}?start=${st.link_code}`} target="_blank" rel="noopener noreferrer" style={solid}>Buka bot di Telegram</a>
+          <p style={{ margin: "12px 0 0", fontSize: 12, color: C.muted }}>Halaman ini berubah sendiri setelah tersambung.</p>
+        </div>
+      )}
+      {!showForm && !waiting && !st.connected && <button disabled={busy} onClick={() => call({ action: "new_code" })} style={solid}>Sambungkan @{st.bot}</button>}
+      {showForm && (
+        <form onSubmit={async (e) => { e.preventDefault(); if (await call({ action: "connect", token })) { setToken(""); setOpenForm(false); } }} style={t}>
+          <b>Sambungkan bot Telegram khusus live chat</b>
+          <p style={{ margin: "4px 0 8px", color: C.muted }}>Terpisah dari bot laporan pembelian. Tombol chat di website baru tampil setelah ini selesai.</p>
+          <ol style={{ margin: "0 0 12px", paddingLeft: 20 }}>
+            <li>Buka <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer" style={{ color: C.goldLight, fontWeight: 700 }}>@BotFather</a> di Telegram, kirim <b>/newbot</b>.</li>
+            <li>Nama bot: <b>Gitar Sakti Live Chat</b>.</li>
+            <li>Username bebas asal berakhiran <b>bot</b>, misalnya <b>gitarsakti_livechat_bot</b>.</li>
+            <li>Salin token yang diberikan BotFather, tempel di sini.</li>
+          </ol>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <input value={token} onChange={(e) => setToken(e.target.value)} placeholder="123456789:AAE..." aria-label="Token bot" autoComplete="off" spellCheck={false} style={{ flex: "1 1 200px", minWidth: 0, boxSizing: "border-box", borderRadius: 12, border: `1px solid ${C.border}`, background: C.surface2, color: C.text, fontSize: 16, padding: "10px 12px", outlineColor: C.gold }} />
+            <button type="submit" disabled={busy || !token.trim()} style={{ ...solid, opacity: busy || !token.trim() ? 0.5 : 1 }}>{busy ? "Menyambungkan..." : "Simpan"}</button>
+            {openForm && <button type="button" onClick={() => { setOpenForm(false); setFailed(""); }} style={plain}>Batal</button>}
+          </div>
+        </form>
+      )}
+      {err}
+    </Card>
+  );
 }
 
 export function AdminLiveChat({ onUnreadChange }) {
@@ -98,6 +171,7 @@ export function AdminLiveChat({ onUnreadChange }) {
     <div>
       <h2 style={{ fontFamily: FONT, fontWeight: 800, fontSize: 24, color: C.text, margin: "0 0 4px" }}>Live Chat</h2>
       <p style={{ fontFamily: FONT, fontSize: 13, color: C.muted, lineHeight: 1.6, margin: "0 0 18px" }}>Pesan dari tombol chat di website. Balas dari sini, atau tekan Reply pada pesannya di Telegram.</p>
+      {!active && <TelegramBotCard />}
       {loadError && !threads ? <Card style={{ padding: 24, color: C.muted, fontFamily: FONT, fontSize: 13 }}>Gagal memuat percakapan. Mencoba lagi otomatis...</Card>
       : !threads ? <Card style={{ padding: 24, color: C.muted, fontFamily: FONT, fontSize: 13 }}>Memuat percakapan...</Card>
       : !active ? (
@@ -130,7 +204,7 @@ export function AdminLiveChat({ onUnreadChange }) {
             <button onClick={() => openThread(null)} aria-label="Kembali ke daftar" style={{ ...btn(), padding: 8 }}><ArrowLeft size={15} /></button>
             <div style={{ flex: "1 1 110px", minWidth: 0, fontFamily: FONT }}>
               <div style={{ fontSize: 14, fontWeight: 800, color: C.text }}>{active.name} <span style={{ fontSize: 11, color: C.mutedDark, fontWeight: 500 }}>#{active.code}</span></div>
-              <div style={{ fontSize: 11.5, color: C.muted, overflowWrap: "anywhere" }}>{[active.email || "Belum masuk akun", active.page && `mulai dari ${active.page}`].filter(Boolean).join(" · ")}</div>
+              <div style={{ fontSize: 11.5, color: C.muted, overflowWrap: "anywhere" }}>{[active.email, active.page && `menulis dari ${active.page}`].filter(Boolean).join(" · ")}</div>
             </div>
             <button onClick={toggleStatus} style={btn()}>{active.status === "open" ? <><Check size={13} /> Selesai</> : <><RotateCcw size={13} /> Buka lagi</>}</button>
             <button onClick={() => setAskDelete(true)} aria-label="Hapus percakapan" style={btn(C.ember)}><Trash2 size={13} /></button>

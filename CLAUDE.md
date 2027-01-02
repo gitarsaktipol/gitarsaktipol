@@ -179,12 +179,13 @@ Parameter URL: `?admin=1` (form login admin), `?halaman=<slug>` (landing page ik
   Datanya dari `orders` (RLS: hanya admin melihat pesanan orang lain).
 
 - **Live chat (2 Jan 2027, diminta Ferdi, meniru chat konseling di website-gereja)**: tombol melayang `src/LiveChat.jsx` (lazy; semua halaman
-  kecuali admin) → RPC `live_chat_send`/`live_chat_fetch` (pengunjung tanpa akun; token rahasia di `localStorage gs-livechat-<uid|tamu>`, cek
+  kecuali admin) → RPC `live_chat_send`/`live_chat_fetch` (WAJIB masuk akun, diminta Ferdi; satu percakapan per akun, cek
   balasan tiap 4 dtk saat terbuka/30 dtk saat tertutup) → tabel `live_chat_threads`/`live_chat_messages` → trigger pg_net → Edge Function
-  `live-chat` (verify_jwt=false, kunci di `live_chat_config`) → Telegram admin (bot @gitarsaktiadmin_bot yang sama dengan notifikasi pesanan).
-  Ferdi menekan **Reply** pada pesannya → webhook bot ke function yang sama → muncul di chat pengunjung (👍 = sampai). Webhook bot itu HANYA
-  bisa satu alamat: jangan `setWebhook`/`getUpdates` bot ini untuk fitur lain, tambahkan di `live-chat`. Pasang ulang: panggil `{kind:"setup"}`
-  dengan header `x-live-chat-key` lewat `net.http_post`. Admin: `src/AdminLiveChat.jsx` (menu Live Chat). Balasan baru teks saja.
+  `live-chat` (verify_jwt=false, kunci di `live_chat_config`) → bot Telegram KHUSUS live chat, terpisah dari bot laporan pembelian
+  @gitarsaktiadmin_bot (diminta Ferdi). Token bot ditempel Ferdi di Admin › Live Chat (`TelegramBotCard`) → disimpan di `live_chat_config`
+  (tanpa policy, hanya service_role) → tekan Start lewat tautan berkode sekali pakai. Selama bot belum tersambung (`live_chat_ready()` = false)
+  tombol chat tidak tampil di website. Ferdi menekan **Reply** pada pesannya → webhook → muncul di chat pengunjung (👍 = sampai).
+  Admin: `src/AdminLiveChat.jsx`. Balasan baru teks saja.
 
 - **Meta Pixel** (aktif hanya bila `VITE_META_PIXEL_ID` diisi; `trackEvent(name, params, opts)`). AKTIF sejak 26 Okt 2026:
   "Pixel Gitar Sakti" ID `1242830257352137` (portofolio bisnis Meta "Gitar Sakti"), env Vercel production+preview,

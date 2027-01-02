@@ -1,27 +1,18 @@
-// Live chat untuk pengunjung: tombol melayang di kanan bawah -> panel chat. Dimuat malas dari App.jsx.
-// Pesan masuk ke Telegram admin (Edge Function `live-chat`); balasan admin (Reply di Telegram atau
-// Dasbor Admin > Live Chat) muncul di sini. Pengunjung tidak perlu punya akun: percakapannya dikenali
-// dari token rahasia yang disimpan di perangkat ini (localStorage gs-livechat-*).
+// Live chat untuk pembeli: tombol melayang di kanan bawah -> panel chat. Dimuat malas dari App.jsx.
+// Wajib masuk akun (diminta Ferdi): percakapan terikat ke akun, jadi riwayatnya sama di HP dan PC.
+// Pesan masuk ke bot Telegram khusus live chat (Edge Function `live-chat`); balasan admin (Reply di
+// Telegram atau Dasbor Admin > Live Chat) muncul di sini.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { MessageCircle, X, Send, ChevronLeft, ChevronRight, Pencil, Trash2, Mail } from "lucide-react";
+import { MessageCircle, X, Send, ChevronLeft, ChevronRight, Mail } from "lucide-react";
 import { C, friendlyError, supabase, waLink } from "./App.jsx";
 
 const FONT = "'Manrope',sans-serif";
-const keyFor = (uid) => `gs-livechat-${uid || "tamu"}`;
 const SEEN = "gs-livechat-dibaca";
+const REOPEN = "gs-livechat-buka"; // buka chat lagi setelah selesai masuk/daftar (berlaku 1 jam)
 const BUBBLE = "gs-livechat-sapa";
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* penyimpanan diblokir: chat tetap jalan selama halaman terbuka */ } },
-};
-// Chat yang dimulai sebelum masuk akun ikut terbawa ke akun itu (dipindah, supaya tidak tertinggal untuk orang lain).
-const loadSession = (uid) => {
-  let raw = store.get(keyFor(uid));
-  if (!raw && uid) {
-    raw = store.get(keyFor(null));
-    if (raw) { store.set(keyFor(uid), raw); store.set(keyFor(null), null); }
-  }
-  try { const s = JSON.parse(raw); return s?.token ? s : null; } catch (e) { return null; }
 };
 const chatTime = (iso) => {
   const d = new Date(iso);
@@ -29,52 +20,59 @@ const chatTime = (iso) => {
   return d.toDateString() === new Date().toDateString() ? jam : `${d.toLocaleDateString("id-ID", { day: "numeric", month: "short" })} ${jam}`;
 };
 
-export default function LiveChat({ uid, accountName, pageLabel, whatsapp, email, greet }) {
+// Tombol baru tampil kalau bot Telegram-nya sudah tersambung (Dasbor Admin > Live Chat), supaya tidak ada pesan yang luput.
+export default function LiveChat(props) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let on = true;
+    supabase.rpc("live_chat_ready").then(({ data }) => { if (on && data === true) setReady(true); });
+    return () => { on = false; };
+  }, []);
+  return ready ? <LiveChatWidget {...props} /> : null;
+}
+
+function LiveChatWidget({ uid, accountName, pageLabel, whatsapp, email, greet, onAuth }) {
   const [open, setOpen] = useState(false);
   const [screen, setScreen] = useState("menu"); // menu | chat
-  const [session, setSession] = useState(() => loadSession(uid));
   const [messages, setMessages] = useState([]);
   const [closed, setClosed] = useState(false);
   const [seen, setSeen] = useState(() => store.get(SEEN));
   const [bubble, setBubble] = useState(false);
-  const [name, setName] = useState("");
-  const [named, setNamed] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [confirm, setConfirm] = useState(null); // new | delete
   const listRef = useRef(null);
   const inputRef = useRef(null);
-  const tokenRef = useRef(session?.token || null);
-  tokenRef.current = session?.token || null;
+  const uidRef = useRef(uid);
+  uidRef.current = uid;
 
-  const saveSession = useCallback((s) => {
-    store.set(keyFor(uid), s ? JSON.stringify(s) : null);
-    setSession(s);
-    if (!s) { setMessages([]); setClosed(false); }
+  const refresh = useCallback(async () => {
+    const forUid = uidRef.current;
+    const { data, error: e } = await supabase.rpc("live_chat_fetch");
+    if (e || uidRef.current !== forUid) return; // galat jaringan, atau akun sudah berganti
+    setMessages(data?.messages || []);
+    setClosed(data?.status === "closed");
+  }, []);
+
+  useEffect(() => {
+    setMessages([]); setClosed(false);
+    if (!uid) { setScreen("menu"); return; }
+    const at = Number(store.get(REOPEN)) || 0;
+    if (!at) return;
+    store.set(REOPEN, null);
+    if (Date.now() - at < 3600000) { setScreen("chat"); setOpen(true); }
   }, [uid]);
-
-  useEffect(() => { setSession(loadSession(uid)); setMessages([]); setClosed(false); }, [uid]);
-
-  const refresh = useCallback(async (token) => {
-    const { data, error: e } = await supabase.rpc("live_chat_fetch", { p_token: token });
-    if (e || !data || tokenRef.current !== token) return; // galat jaringan, atau percakapan sudah diganti
-    if (data.error === "not_found") { saveSession(null); return; }
-    setMessages(data.messages || []);
-    setClosed(data.status === "closed");
-  }, [saveSession]);
 
   const chatOpen = open && screen === "chat";
   // Chat terbuka: cek balasan tiap 4 detik. Tertutup: tiap 30 detik, untuk angka di tombol.
   useEffect(() => {
-    const token = session?.token;
-    if (!token) return undefined;
-    refresh(token);
-    const tick = () => { if (document.visibilityState === "visible") refresh(token); };
+    if (!uid) return undefined;
+    refresh();
+    const tick = () => { if (document.visibilityState === "visible") refresh(); };
     const id = setInterval(tick, chatOpen ? 4000 : 30000);
     document.addEventListener("visibilitychange", tick);
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", tick); };
-  }, [session?.token, chatOpen, refresh]);
+  }, [uid, chatOpen, refresh]);
 
   const adminMsgs = messages.filter((m) => m.sender === "admin");
   const lastAdmin = adminMsgs[adminMsgs.length - 1]?.id || null;
@@ -85,7 +83,7 @@ export default function LiveChat({ uid, accountName, pageLabel, whatsapp, email,
   }, [chatOpen, lastAdmin, seen]);
   useEffect(() => {
     if (chatOpen && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [chatOpen, messages.length, named]);
+  }, [chatOpen, messages.length]);
 
   // Balon sapaan: sekali per kunjungan, hanya di halaman jualan, sebentar saja.
   useEffect(() => {
@@ -103,26 +101,21 @@ export default function LiveChat({ uid, accountName, pageLabel, whatsapp, email,
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const openPanel = () => { setBubble(false); setConfirm(null); setError(""); setScreen(session ? "chat" : "menu"); setOpen(true); };
-  const visitorName = session?.name || (named ? name.trim() : (accountName || "").trim());
+  const openPanel = () => { setBubble(false); setError(""); setScreen(uid && messages.length ? "chat" : "menu"); setOpen(true); };
+  const visitorName = (accountName || "").trim();
+  const goAuth = (mode) => { store.set(REOPEN, String(Date.now())); setOpen(false); onAuth(mode); };
 
   const send = async () => {
     const body = text.trim();
     if (!body || busy) return;
     setBusy(true); setError("");
-    const { data, error: e } = await supabase.rpc("live_chat_send", {
-      p_body: body, p_token: session?.token || null, p_name: visitorName, p_page: pageLabel || null,
-    });
+    const { error: e } = await supabase.rpc("live_chat_send", { p_body: body, p_page: pageLabel || null });
     setBusy(false);
     if (e) { setError(friendlyError(e, "Pesan gagal terkirim. Coba lagi ya.")); return; }
-    if (data?.error === "not_found") { saveSession(null); setError("Percakapan lama sudah berakhir. Kirim sekali lagi untuk memulai yang baru."); return; }
     setText("");
     if (inputRef.current) { inputRef.current.style.height = "auto"; inputRef.current.focus(); }
-    if (!session) saveSession({ token: data.token, name: data.name });
-    else refresh(session.token);
+    refresh();
   };
-
-  const reset = () => { saveSession(null); setConfirm(null); setNamed(false); setError(""); };
 
   const row = { width: "100%", boxSizing: "border-box", display: "flex", alignItems: "center", gap: 12, padding: "11px 12px", borderRadius: 14, border: `1px solid ${C.border}`, background: C.surface, color: C.text, textAlign: "left", textDecoration: "none", cursor: "pointer", fontFamily: FONT };
   const MenuRow = ({ icon, bg, title, sub, strong, badge, ...p }) => {
@@ -139,22 +132,20 @@ export default function LiveChat({ uid, accountName, pageLabel, whatsapp, email,
     );
   };
   const headBtn = { width: 34, height: 34, borderRadius: "50%", border: "none", background: "rgba(255,255,255,0.14)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 };
-  const smallBtn = (solid) => ({ flex: 1, padding: "9px 0", borderRadius: 99, border: solid ? "none" : `1px solid ${C.border}`, background: solid ? C.btnPrimaryBg : "transparent", color: solid ? C.btnPrimaryText : C.text, fontFamily: FONT, fontSize: 12.5, fontWeight: 700, cursor: "pointer" });
+  const smallBtn = (solid) => ({ flex: 1, padding: "12px 0", borderRadius: 99, border: solid ? "none" : `1px solid ${C.border}`, background: solid ? C.btnPrimaryBg : "transparent", color: solid ? C.btnPrimaryText : C.text, fontFamily: FONT, fontSize: 13.5, fontWeight: 700, cursor: "pointer" });
   // 16px: di bawah itu iPhone memperbesar layar saat kolom diketuk.
   const field = { width: "100%", boxSizing: "border-box", borderRadius: 14, border: `1px solid ${C.border}`, background: C.surface2, color: C.text, fontFamily: FONT, fontSize: 16, padding: "11px 13px", outlineColor: C.gold };
   const bubbleFor = (mine) => ({ maxWidth: "82%", padding: "9px 12px", borderRadius: 16, [mine ? "borderBottomRightRadius" : "borderBottomLeftRadius"]: 5, background: mine ? C.gold : C.surface, color: mine ? "#161019" : C.text, border: mine ? "none" : `1px solid ${C.border}`, fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" });
-  const askName = !session && !visitorName;
-
   return (
     <div className="gs-livechat" style={{ fontFamily: FONT }}>
       {open && (
         <div role="dialog" aria-label="Live chat Gitar Sakti" className="gs-livechat-panel" style={{ background: C.surface, border: `1px solid ${C.border}`, color: C.text }}>
           <div style={{ background: "linear-gradient(135deg,#2a2118,#16120e)", color: "#fff", padding: screen === "chat" ? "12px 14px" : "18px 18px 20px", display: "flex", alignItems: screen === "chat" ? "center" : "flex-start", gap: 10, flexShrink: 0 }}>
-            {screen === "chat" && <button onClick={() => { setScreen("menu"); setConfirm(null); }} aria-label="Kembali" style={headBtn}><ChevronLeft size={19} /></button>}
+            {screen === "chat" && <button onClick={() => { setScreen("menu"); }} aria-label="Kembali" style={headBtn}><ChevronLeft size={19} /></button>}
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 800, fontSize: screen === "chat" ? 15 : 18 }}>{screen === "chat" ? "Chat Gitar Sakti" : "Ada yang mau ditanyakan?"}</div>
               <div style={{ fontSize: screen === "chat" ? 11.5 : 13, opacity: 0.8, marginTop: 2, lineHeight: 1.45, overflow: "hidden", textOverflow: "ellipsis" }}>
-                {screen === "chat" ? (visitorName || "Dibalas langsung oleh admin") : "Soal kelas, pembayaran, atau latihan gitar. Tulis saja, nanti dibalas di sini."}
+                {screen === "chat" ? (uid ? visitorName || "Dibalas langsung oleh admin" : "Masuk akun dulu") : "Soal kelas, pembayaran, atau latihan gitar. Tulis saja, nanti dibalas di sini."}
               </div>
             </div>
             <button onClick={() => setOpen(false)} aria-label="Tutup chat" style={headBtn}><X size={18} /></button>
@@ -162,33 +153,22 @@ export default function LiveChat({ uid, accountName, pageLabel, whatsapp, email,
 
           {screen === "menu" ? (
             <div style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8, overflowY: "auto" }}>
-              {MenuRow({ strong: true, icon: <MessageCircle size={19} />, bg: C.gold, badge: unread, title: session ? "Lanjutkan Chat" : "Chat di Website", sub: unread > 0 ? "Ada balasan baru untuk kamu" : session ? "Buka percakapan terakhir" : "Tanpa aplikasi, tanpa daftar", onClick: () => { setConfirm(null); setScreen("chat"); } })}
-              {session && confirm !== "new" && MenuRow({ icon: <Pencil size={17} />, bg: C.mutedDark, title: "Mulai Chat Baru", sub: "Untuk pertanyaan yang lain", onClick: () => setConfirm("new") })}
+              {MenuRow({ strong: true, icon: <MessageCircle size={19} />, bg: C.gold, badge: unread, title: messages.length ? "Lanjutkan Chat" : "Chat di Website", sub: unread > 0 ? "Ada balasan baru untuk kamu" : uid ? "Dibalas langsung oleh admin" : "Masuk akun dulu, lalu langsung chat", onClick: () => setScreen("chat") })}
               {whatsapp && MenuRow({ icon: <MessageCircle size={19} />, bg: "#1FA855", title: "Chat WhatsApp", sub: whatsapp, href: waLink(whatsapp, "Halo Gitar Sakti, saya mau tanya..."), target: "_blank", rel: "noopener noreferrer" })}
               {email && MenuRow({ icon: <Mail size={18} />, bg: "#5B6CC9", title: "Kirim Email", sub: email, href: `mailto:${email}` })}
-              {confirm && (
-                <div style={{ border: `1px solid ${C.border}`, background: C.surface2, borderRadius: 14, padding: 12 }}>
-                  <p style={{ margin: "0 0 10px", fontSize: 12.5, lineHeight: 1.5 }}>{confirm === "new" ? "Mulai percakapan baru? Chat lama tidak tampil lagi di perangkat ini." : "Hapus riwayat chat dari perangkat ini? Admin masih menyimpan percakapannya."}</p>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button onClick={() => { const baru = confirm === "new"; reset(); if (baru) setScreen("chat"); }} style={smallBtn(true)}>{confirm === "new" ? "Ya, mulai baru" : "Ya, hapus"}</button>
-                    <button onClick={() => setConfirm(null)} style={smallBtn(false)}>Batal</button>
-                  </div>
-                </div>
-              )}
-              {session && !confirm && (
-                <button onClick={() => setConfirm("delete")} style={{ border: "none", background: "none", color: C.ember, fontFamily: FONT, fontSize: 12, fontWeight: 700, padding: 8, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}><Trash2 size={13} /> Hapus riwayat chat dari perangkat ini</button>
-              )}
             </div>
-          ) : askName ? (
-            <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) setNamed(true); }} style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-              <label htmlFor="gs-livechat-nama" style={{ fontSize: 14, lineHeight: 1.5 }}>Sebelum mulai, boleh tahu <b>nama</b> kamu?</label>
-              <input id="gs-livechat-nama" autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Nama kamu" autoComplete="given-name" style={field} />
-              <button type="submit" disabled={!name.trim()} style={{ ...smallBtn(true), flex: "none", padding: "13px 0", fontSize: 14, opacity: name.trim() ? 1 : 0.45 }}>Mulai Chat</button>
-            </form>
+          ) : !uid ? (
+            <div style={{ padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>Masuk ke akunmu dulu, ya. Setelah masuk, chat ini terbuka lagi dan balasannya tersimpan di akunmu.</p>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button onClick={() => goAuth("login")} style={smallBtn(true)}>Masuk</button>
+                <button onClick={() => goAuth("register")} style={smallBtn(false)}>Daftar</button>
+              </div>
+            </div>
           ) : (
             <>
               <div ref={listRef} aria-live="polite" style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: 12, background: C.surface2, display: "flex", flexDirection: "column", gap: 8 }}>
-                <div style={{ display: "flex" }}><div style={bubbleFor(false)}>Halo {visitorName}! Silakan tulis pertanyaanmu. Pesanmu langsung masuk ke admin Gitar Sakti dan dibalas di sini.</div></div>
+                <div style={{ display: "flex" }}><div style={bubbleFor(false)}>Halo{visitorName ? ` ${visitorName}` : ""}! Silakan tulis pertanyaanmu. Pesanmu langsung masuk ke admin Gitar Sakti dan dibalas di sini.</div></div>
                 {messages.map((m) => {
                   const mine = m.sender === "visitor";
                   return (
@@ -202,7 +182,7 @@ export default function LiveChat({ uid, accountName, pageLabel, whatsapp, email,
                   );
                 })}
                 {messages.length > 0 && messages[messages.length - 1].sender === "visitor" && !closed && (
-                  <p style={{ margin: "4px 0 0", fontSize: 11.5, color: C.muted, textAlign: "center", lineHeight: 1.5 }}>✓ Terkirim. Halaman ini boleh ditutup. Balasannya bisa kamu lihat lagi lewat tombol chat di perangkat ini.</p>
+                  <p style={{ margin: "4px 0 0", fontSize: 11.5, color: C.muted, textAlign: "center", lineHeight: 1.5 }}>✓ Terkirim. Halaman ini boleh ditutup. Balasannya tersimpan di akunmu, lihat lagi lewat tombol chat ini.</p>
                 )}
                 {closed && <p style={{ margin: "4px 0 0", fontSize: 11.5, color: C.muted, textAlign: "center" }}>Percakapan ini sudah ditandai selesai. Kirim pesan untuk membukanya lagi.</p>}
               </div>

@@ -1566,7 +1566,7 @@ const LEGAL_PAGES = {
     title: "KEBIJAKAN PRIVASI",
     body: [
       "Gitar Sakti mengumpulkan data yang kamu berikan saat mendaftar dan checkout: nama, email, nomor WhatsApp, alamat pengiriman (khusus barang fisik), serta bukti transfer yang diunggah bila kamu membayar lewat transfer manual BCA.",
-      "Bila kamu memakai live chat di website, kami menyimpan nama dan isi pesanmu (beserta email bila kamu sedang masuk akun) supaya bisa dibalas. Pesannya diteruskan ke admin Gitar Sakti lewat aplikasi Telegram.",
+      "Bila kamu memakai live chat di website, kami menyimpan nama, email akun, dan isi pesanmu supaya bisa dibalas. Pesannya diteruskan ke admin Gitar Sakti lewat aplikasi Telegram.",
       "Data ini digunakan untuk memproses pesanan, memverifikasi pembayaran, memberikan akses ke produk yang kamu beli, dan menghubungi kamu terkait pesanan. Data pribadi kamu tidak kami jual.",
       "Saat ini pembayaran yang tersedia adalah transfer manual ke rekening BCA Gitar Sakti; metode lain akan menyusul. Bila nanti pembayaran otomatis lewat Midtrans (PT Midtrans, penyedia payment gateway berizin Bank Indonesia) diaktifkan, untuk pembayaran lewat cara itu kami mengirim nama, email, nomor WhatsApp, Order ID, daftar produk, dan jumlah tagihan ke Midtrans. Data pembayaran yang kamu masukkan di jendela Midtrans (mis. nomor kartu atau akun e-wallet) diproses langsung oleh Midtrans dan tidak disimpan oleh Gitar Sakti.",
       "Kami memakai penyedia layanan pihak ketiga (hosting, database, dan pengiriman email) yang memproses data atas nama kami. Kami juga dapat memakai alat pengukur iklan seperti Meta Pixel, yang mengirim data aktivitas di situs (mis. halaman atau produk yang dilihat, dimasukkan ke keranjang, atau checkout) ke penyedia tersebut untuk mengukur dan menyempurnakan iklan. Nama, email, nomor WhatsApp, dan bukti transfer kamu tidak kami bagikan untuk keperluan iklan.",
@@ -7858,7 +7858,7 @@ export default function App() {
       {role !== "admin" && view !== "admin" && !mobileOpen && (
         <LoadErrorBoundary silent><Suspense fallback={null}>
           <LiveChat uid={currentAccount ? profile?.id || null : null} accountName={currentAccount?.name} whatsapp={siteContent.footer?.whatsapp} email={siteContent.footer?.email}
-            greet={["home", "shop", "product", "lp"].includes(view)} pageLabel={liveChatPage} />
+            greet={["home", "shop", "product", "lp"].includes(view)} pageLabel={liveChatPage} onAuth={goToAuth} />
         </Suspense></LoadErrorBoundary>
       )}
 
